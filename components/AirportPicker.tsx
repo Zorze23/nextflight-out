@@ -79,7 +79,7 @@ export function AirportPicker({ label, value, onChange }: {
             <div className="mt-3 flex min-h-11 flex-wrap items-center gap-2">
               {value.map((c) => (
                 <button key={c} type="button" onClick={() => toggle(c)} aria-label={`Remove ${c}`}
-                  className="min-h-11 rounded-md bg-sky px-3 font-bold">{c} ×</button>
+                  className="min-h-11 rounded-md bg-mist px-3 font-bold">{c} ×</button>
               ))}
               <span className="text-sm text-soft">
                 {full ? `That's the most Google allows (${MAX_AIRPORTS}).` : value.length ? "" : `Pick up to ${MAX_AIRPORTS}.`}

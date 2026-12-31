@@ -3,7 +3,7 @@ import { footer, type ExportInfo } from "./export";
 import { formatMinutes } from "./time";
 import type { Flight, Stop } from "./types";
 
-const FILL = { red: "FFF8C9C4", yellow: "FFFFE58A", green: "FFC5E8CC", blue: "FFC6DDF7" };
+const FILL = { red: "FFF8C9C4", yellow: "FFFFE58A", green: "FFBFE5A8", blue: "FFA9CAF5" };
 // When a flight has several layovers, the cell takes the color of the most urgent one.
 const URGENCY = ["red", "yellow", "blue", "green"] as const;
 const UNKNOWN = "Check airline";
@@ -51,7 +51,7 @@ export async function buildWorkbook(flights: Flight[], info: ExportInfo): Promis
 
   sheet.getRow(1).eachCell((c) => {
     c.font = { bold: true };
-    c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDCEBFB" } };
+    c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFD9F0ED" } };
   });
   sheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: flights.length + 1, column: columns.length } };
   const note = footer(info);
