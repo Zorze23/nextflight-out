@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useMulti, useResults, useTrips } from "@/lib/store";
+import { resetQuery, useMulti, useResults, useTrips } from "@/lib/store";
 import { Logo } from "./Logo";
 
 export function Header() {
@@ -15,7 +15,8 @@ export function Header() {
   return (
     <header className="bg-brand-soft">
       <div className="mx-auto flex max-w-[90rem] flex-wrap items-center justify-between gap-x-4 px-4 py-2">
-        <Link href="/" className="flex min-h-11 items-center gap-2 text-lg font-extrabold whitespace-nowrap">
+        <Link href="/" aria-label="NextFlight Out, start a new search" onClick={(e) => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey) { resetQuery(); window.scrollTo(0, 0); } }}
+          className="flex min-h-11 items-center gap-2 text-lg font-extrabold whitespace-nowrap">
           <Logo className="h-9" />
           NextFlight Out
         </Link>

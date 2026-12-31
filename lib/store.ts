@@ -67,3 +67,13 @@ export function loadQuery(): Partial<Query> | null {
     return saved;
   } catch { return null; }
 }
+
+// Goes up each time the search is reset, so the form knows to start again with nothing filled in.
+let fresh = 0;
+const freshListeners = new Set<() => void>();
+export function resetQuery() {
+  try { localStorage.removeItem(QUERY); } catch { /* nothing was saved */ }
+  fresh++;
+  freshListeners.forEach((l) => l());
+}
+export const useFresh = () => useSyncExternalStore((l) => { freshListeners.add(l); return () => { freshListeners.delete(l); }; }, () => fresh, () => 0);

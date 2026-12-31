@@ -7,7 +7,7 @@ import { googleFlightsUrl } from "@/lib/flights";
 import { setQuota } from "@/lib/quota";
 import { fixedDates, legsFor, planMulti, windows } from "@/lib/multi";
 import { SAMPLE_RESULT } from "@/lib/sample";
-import { loadQuery, saveQuery, setMulti, setResults, setTrips } from "@/lib/store";
+import { loadQuery, saveQuery, setMulti, setResults, setTrips, useFresh } from "@/lib/store";
 import { addDays, dateRange, formatDate, today } from "@/lib/time";
 import { MAX_ROUTES, MAX_STAY_SPAN, maxDepartureDays, planCalendar, routesOf, tooManyChecks } from "@/lib/trips";
 import { ONE_ADULT, scaleBudget, seatsOf, travellersProblem } from "@/lib/travellers";
@@ -39,7 +39,12 @@ function startQuery(): Query {
   return NO_SERVER ? { ...last, trip: "oneway" } : last;
 }
 
+/** Tapping the logo gives a new, empty form */
 export function SearchForm() {
+  return <Form key={useFresh()} />;
+}
+
+function Form() {
   const router = useRouter();
   const [q, setQ] = useState<Query>(startQuery);
   const [range, setRange] = useState(q.departFrom !== q.departTo);
