@@ -38,7 +38,7 @@ export const legsFor = (q: Query, dates: string[]): MultiLeg[] =>
 
 /** Every set of dates that has a price for each flight, cheapest first */
 export function rankDates(q: Query, calendars: CalendarResult[]): DateSet[] {
-  const prices = calendars.map((c) => new Map(c.prices.map((p) => [p.out, p.priceUsd])));
+  const prices = calendars.map((c) => new Map(c.prices.map((p) => [p.out, p.price])));
   const found: DateSet[] = [];
   const walk = (dates: string[], paid: number[]) => {
     const price = prices[dates.length - 1]?.get(dates.at(-1)!);

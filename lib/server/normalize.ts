@@ -61,7 +61,7 @@ export function normalize(raw: RawItinerary, placeFor: (iata: string, name: stri
     segments, layovers,
     carryOn: bagStatus(notes, "carry-on"),
     checkedBag: bagStatus(notes, "checked"),
-    priceUsd: price === 0 ? null : price,
+    price: price === 0 ? null : price,
     bookingToken: typeof raw.booking_token === "string" ? raw.booking_token : null,
     departureToken: typeof raw.departure_token === "string" ? raw.departure_token : null,
   };

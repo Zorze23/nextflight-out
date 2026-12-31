@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { fetchCalendar, fetchDay, fetchMulti, fetchRate, post } from "@/lib/client";
+import { fetchCalendar, fetchDay, fetchMulti, post } from "@/lib/client";
 import { googleFlightsUrl } from "@/lib/flights";
 import { setQuota } from "@/lib/quota";
 import { fixedDates, legsFor, planMulti, windows } from "@/lib/multi";
@@ -30,7 +30,7 @@ function startQuery(): Query {
     from: [], to: [], departFrom: now, departTo: now,
     trip: "oneway", stay: "length", minDays: 6, maxDays: 8, returnFrom: addDays(now, 7), returnTo: addDays(now, 7),
     path: ["", "", "", ""], stays: [{ min: 3, max: 4 }, { min: 3, max: 4 }],
-    travellers: ONE_ADULT, budget: null, currency: "USD", carryOn: false, checkedBag: false, maxStops: null,
+    travellers: ONE_ADULT, budget: null, carryOn: false, checkedBag: false, maxStops: null,
   };
   const last = { ...blank, ...loadQuery() };
   if (travellersProblem(last.travellers)) last.travellers = ONE_ADULT;
@@ -110,38 +110,32 @@ export function SearchForm() {
     saveQuery(q);
     setProgress({ done: 0, total: uses });
     if (fixed) {
-      const [rate, options] = await Promise.all([fetchRate(), fetchMulti(legsFor(q, fixed), null, q.travellers)]);
-      setMulti({ query: q, rate, calendars: [], dates: fixed, chosen: [], options });
+      const options = await fetchMulti(legsFor(q, fixed), null, q.travellers);
+      setMulti({ query: q, calendars: [], dates: fixed, chosen: [], options });
       router.push("/multi");
       return;
     }
     if (round || multi) {
-      const [rate, ...calendars] = await Promise.all([
-        fetchRate(),
-        ...plan.map(async (p) => {
+      const calendars = await Promise.all(plan.map(async (p) => {
           const done = await fetchCalendar(p);
           setProgress((x) => x && { ...x, done: x.done + 1 });
           return done;
-        }),
-      ]);
+        }));
       if (multi) {
-        setMulti({ query: q, rate, calendars, dates: null, chosen: [], options: null });
+        setMulti({ query: q, calendars, dates: null, chosen: [], options: null });
         router.push("/multi");
         return;
       }
-      setTrips({ query: q, rate, calendars, cell: null, going: null, chosen: null, back: null });
+      setTrips({ query: q, calendars, cell: null, going: null, chosen: null, back: null });
       router.push("/trips");
       return;
     }
-    const [rate, ...days] = await Promise.all([
-      fetchRate(),
-      ...dates.map(async (d) => {
+    const days = await Promise.all(dates.map(async (d) => {
         const day = await fetchDay(q.from, q.to, d, q.travellers);
         setProgress((p) => p && { ...p, done: p.done + 1 });
         return day;
-      }),
-    ]);
-    setResults({ query: q, days, rate, sample: false });
+      }));
+    setResults({ query: q, days, sample: false });
     router.push("/results");
   }
 
@@ -222,7 +216,7 @@ export function SearchForm() {
 
       <TravellersPicker value={q.travellers} onChange={(travellers) => set({ travellers, budget: scaleBudget(q.budget, q.travellers, travellers) })} />
 
-      <BudgetSlider seats={seatsOf(q.travellers)} budget={q.budget} currency={q.currency} onChange={(budget, currency) => set({ budget, currency })} />
+      <BudgetSlider seats={seatsOf(q.travellers)} budget={q.budget} onChange={(budget) => set({ budget })} />
       <StopsChoice label={multi || round ? "Maximum stops per flight" : undefined} value={q.maxStops} onChange={(maxStops) => set({ maxStops })} />
 
       <fieldset>

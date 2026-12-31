@@ -11,7 +11,7 @@ const q: Query = {
 };
 const result = (from: string, prices: [string, string, number][]): CalendarResult => ({
   request: { from, to: "CDG", start: "", end: "", days: null }, state: "live", checkedAt: null, message: null,
-  prices: prices.map(([out, back, priceUsd]) => ({ out, back, priceUsd })),
+  prices: prices.map(([out, back, price]) => ({ out, back, price })),
 });
 
 describe("planning price checks", () => {
@@ -50,7 +50,7 @@ describe("price grid", () => {
   ];
   it("shows the cheapest route, ignores other trip lengths, and leaves gaps empty", () => {
     const grid = buildGrid(q, results, null);
-    expect(grid.cell("2027-02-17", 7)).toMatchObject({ from: "YYZ", priceUsd: 430 });
+    expect(grid.cell("2027-02-17", 7)).toMatchObject({ from: "YYZ", price: 430 });
     expect(grid.cheapest).toBe(430);
     expect(grid.cell("2027-02-19", 7)).toBeNull();
   });
@@ -67,7 +67,7 @@ describe("asking SerpApi", () => {
       return new Response(JSON.stringify({ prices: [{ outbound_date: "2027-02-17", return_date: "2027-02-24", price: 475 }, { outbound_date: "2027-02-18", return_date: "2027-02-25" }] }));
     });
     const byLength = { from: "YUL", to: "CDG", start: "2027-02-17", end: "2027-02-23", days: 7 };
-    expect((await searchCalendar(byLength)).prices).toEqual([{ out: "2027-02-17", back: "2027-02-24", priceUsd: 475 }]);
+    expect((await searchCalendar(byLength)).prices).toEqual([{ out: "2027-02-17", back: "2027-02-24", price: 475 }]);
     expect((await searchCalendar(byLength)).state).toBe("saved");
     await searchCalendar({ ...byLength, days: null });
     expect(urls).toHaveLength(2);

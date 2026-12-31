@@ -1,4 +1,4 @@
-import { companyLabel, layoverTone, toCad } from "./flights";
+import { companyLabel, layoverTone } from "./flights";
 import { footer, INCLUDED, priceHeading, type ExportInfo, type SheetLine } from "./export";
 import { formatMinutes } from "./time";
 import type { Stop } from "./types";
@@ -28,12 +28,12 @@ export async function buildWorkbook(lines: SheetLine[], info: ExportInfo): Promi
     ["Arrival date", 16, "ddd mmm d yyyy"], ["Arrival time", 13, "h:mm AM/PM"],
     ["Arrival country", 16], ["Arrival province/state", 22], ["Arrival airport", 16],
     ["Total trip time", 15], ["Number of flights", 17], ["Companies and flight numbers", 32],
-    ["Layovers", 26], ["Carry-on", 14], [priceHeading(info, round), round ? 34 : info.travellers ? 28 : 13, '"$"#,##0'], ["Approx. CAD", 13, '"$"#,##0'],
+    ["Layovers", 26], ["Carry-on", 14], [priceHeading(info, round), round ? 34 : info.travellers ? 28 : 13, '"$"#,##0'],
     ["Booking link", 24],
   ];
   sheet.columns = columns.map(([header, width, numFmt]) => ({ header, width, style: numFmt ? { numFmt } : {} }));
 
-  for (const { flight: f, trip, leg, priceUsd, url } of lines) {
+  for (const { flight: f, trip, leg, price, url } of lines) {
     const row = sheet.addRow([
       ...(round ? [trip, leg] : []),
       excelDate(f.depart), excelTime(f.depart), ...place(f.depart),
@@ -41,14 +41,13 @@ export async function buildWorkbook(lines: SheetLine[], info: ExportInfo): Promi
       formatMinutes(f.totalMinutes), f.segments.length, companyLabel(f),
       f.layovers.length ? f.layovers.map((l) => `${l.iata} ${formatMinutes(l.minutes)}`).join(", ") : "Nonstop",
       f.carryOn,
-      ...(priceUsd === "above" ? [INCLUDED, INCLUDED] : priceUsd === null ? [UNKNOWN, UNKNOWN]
-        : [priceUsd, toCad(priceUsd, info.rate) ?? "Rate unavailable"]),
+      price === "above" ? INCLUDED : price === null ? UNKNOWN : price,
       { text: "Open in Google Flights", hyperlink: url },
     ]);
     const tones = f.layovers.map((l) => layoverTone(l.minutes));
     const tone = URGENCY.find((t) => tones.includes(t));
     if (tone) row.getCell(14 + shift).fill = { type: "pattern", pattern: "solid", fgColor: { argb: FILL[tone] } };
-    row.getCell(18 + shift).font = { color: { argb: "FF0B57D0" }, underline: true };
+    row.getCell(17 + shift).font = { color: { argb: "FF0B57D0" }, underline: true };
   }
 
   sheet.getRow(1).eachCell((c) => {

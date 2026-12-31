@@ -6,13 +6,13 @@ import { useState } from "react";
 import { startCheckout } from "@/lib/checkout";
 import { fetchCalendar, fetchTrip } from "@/lib/client";
 import { stayText, tripLines, tripsPlainText, tripsWhatsappText } from "@/lib/export";
-import { googleTripUrl, money, toCad } from "@/lib/flights";
+import { amount, CURRENCY, googleTripUrl } from "@/lib/flights";
 import { refreshQuota } from "@/lib/quota";
 import { updateTrips, useTrips } from "@/lib/store";
 import { formatAge, formatCheckedAt, formatDate } from "@/lib/time";
 import { buildGrid, routesOf } from "@/lib/trips";
 import { eachPrice, isGroup, travellersLabel, travellersOf } from "@/lib/travellers";
-import type { Currency, Flight, Trip, TripCell, TripFlights, TripSet } from "@/lib/types";
+import type { Flight, Trip, TripCell, TripFlights, TripSet } from "@/lib/types";
 import { ExportBar } from "./ExportBar";
 import { FlightSummary, LegList } from "./LegList";
 import { PriceGrid } from "./PriceGrid";
@@ -36,7 +36,7 @@ export function Trips() {
 }
 
 function Loaded({ trips }: { trips: TripSet }) {
-  const { query: q, rate, calendars, cell, going, chosen, back } = trips;
+  const { query: q, calendars, cell, going, chosen, back } = trips;
   const who = travellersOf(q);
   const update = (part: Partial<TripSet>) => updateTrips(q, part);
   const [busy, setBusy] = useState<string | null>(null);
@@ -78,7 +78,7 @@ function Loaded({ trips }: { trips: TripSet }) {
         <h1 className="text-xl leading-snug font-extrabold">{heading}</h1>
         <p>Round trip. {dates}</p>
         {isGroup(who) && <p>{travellersLabel(who)}. Prices are for everyone together.</p>}
-        <p className="text-sm text-soft">{checks[0] ? `Prices checked at ${formatCheckedAt(checks[0])}.` : ""}{rate === null && " The CAD rate isn't available right now."}</p>
+        <p className="text-sm text-soft">{checks[0] ? `Prices checked at ${formatCheckedAt(checks[0])}.` : ""}</p>
         <SearchesLeft className="mt-1 text-sm" />
       </div>
 
@@ -97,7 +97,7 @@ function Loaded({ trips }: { trips: TripSet }) {
           <p className="px-4 text-sm text-soft">Prices are for the whole round trip, with the cheapest flight back.</p>
           <Leg state={going} url={url} loading={busy === "going"} onRetry={() => loadGoing(cell!)}>
             {(flights) => (
-              <LegList flights={flights} query={q} rate={rate}>
+              <LegList flights={flights} query={q}>
                 {(f) => f.departureToken
                   ? <button type="button" className="btn w-full text-sm" disabled={busy !== null} onClick={() => choose(f)}>Choose and see flights back (1 search)</button>
                   : <p className="text-sm">Google didn&apos;t share flights back for this one. <a className="font-bold text-link underline" target="_blank" rel="noreferrer" href={url}>Open Google Flights</a></p>}
@@ -111,25 +111,25 @@ function Loaded({ trips }: { trips: TripSet }) {
         <>
           <div className="mx-4 rounded-md bg-brand-soft p-3">
             <h2 className="mb-1 font-extrabold">Going</h2>
-            <FlightSummary flight={chosen} rate={rate} query={q} hidePrice />
+            <FlightSummary flight={chosen} query={q} hidePrice />
           </div>
           <h2 className="px-4 pt-5 text-lg font-extrabold">2. Pick your flight back</h2>
           <p className="px-4 text-sm text-soft">Prices are the total for both flights.</p>
           <Leg state={back} url={url} loading={busy === "back"} onRetry={() => loadBack(cell!, chosen)}>
             {(flights) => {
-              const trip = (f: Flight): Trip => ({ going: chosen, back: f, priceUsd: f.priceUsd });
+              const trip = (f: Flight): Trip => ({ going: chosen, back: f, price: f.price });
               const ticked = flights.filter((f) => picked.has(f.id)).map(trip);
-              const info = { rate, checkedAt: back?.checkedAt ?? null, sample: false, travellers: who };
+              const info = { checkedAt: back?.checkedAt ?? null, sample: false, travellers: who };
               const book = (f: Flight) => {
                 startCheckout({
-                  kind: "round", query: q, rate, flights: [chosen, f], priceUsd: f.priceUsd, checkedAt: info.checkedAt,
+                  kind: "round", query: q, flights: [chosen, f], price: f.price, checkedAt: info.checkedAt,
                   request: f.bookingToken ? { token: f.bookingToken, from: cell!.from, to: cell!.to, date: cell!.out, back: cell!.back, travellers: who } : null,
                 });
                 router.push("/book");
               };
               return (
                 <>
-                  <LegList flights={flights} query={q} rate={rate}>
+                  <LegList flights={flights} query={q}>
                     {(f) => <TripChoice nights={stayText(chosen, f)} canBook={!!f.bookingToken} ticked={picked.has(f.id)} onTick={() => tick(f.id)} onChoose={() => book(f)} />}
                   </LegList>
                   {ticked.length > 0 && (
@@ -172,9 +172,8 @@ function PriceStep({ trips, busy, run, onSee }: {
   trips: TripSet; busy: string | null;
   run: (name: string, work: () => Promise<Partial<TripSet>>) => Promise<void>; onSee: (c: TripCell) => void;
 }) {
-  const { query: q, rate, calendars } = trips;
+  const { query: q, calendars } = trips;
   const [route, setRoute] = useState<string | null>(null);
-  const [currency, setCurrency] = useState<Currency>(q.currency === "CAD" && rate === null ? "USD" : q.currency);
   const [cell, setCell] = useState<TripCell | null>(null);
   const routes = routesOf(q).map((r) => `${r.from}-${r.to}`);
   const grid = buildGrid(q, calendars, route);
@@ -182,8 +181,8 @@ function PriceStep({ trips, busy, run, onSee }: {
   const old = calendars.filter((c) => c.state === "old");
   const again = [...failed, ...old];
   const price = (c: TripCell) => {
-    const cad = toCad(c.priceUsd, rate), each = eachPrice(c.priceUsd, travellersOf(q));
-    return `${money(c.priceUsd)} USD${cad === null ? "" : ` (~${money(cad)} CAD)`}${each ? `, ${each}` : ""}`;
+    const each = eachPrice(c.price, travellersOf(q));
+    return `${amount(c.price)}${each ? `, ${each}` : ""}`;
   };
 
   const retry = () => run("grid", async () => {
@@ -201,24 +200,22 @@ function PriceStep({ trips, busy, run, onSee }: {
           </button>
         </div>
       )}
-      <div className="flex flex-wrap items-center gap-2 border-y border-line px-4 py-2">
-        {routes.length > 1 && [null, ...routes].map((r) => (
-          <label key={r ?? "all"} className="choice text-sm">
-            <input type="radio" name="route" className="sr-only" checked={route === r} onChange={() => { setRoute(r); setCell(null); }} />{r ? r.replace("-", " → ") : "Cheapest"}
-          </label>
-        ))}
-        {rate !== null && (
-          <button type="button" className="btn ml-auto text-sm" onClick={() => setCurrency(currency === "USD" ? "CAD" : "USD")}
-            aria-label={`Prices in ${currency}. Switch to ${currency === "USD" ? "CAD" : "USD"}`}>{currency} ⇄</button>
-        )}
-      </div>
+      {routes.length > 1 && (
+        <div className="flex flex-wrap items-center gap-2 border-y border-line px-4 py-2">
+          {[null, ...routes].map((r) => (
+            <label key={r ?? "all"} className="choice text-sm">
+              <input type="radio" name="route" className="sr-only" checked={route === r} onChange={() => { setRoute(r); setCell(null); }} />{r ? r.replace("-", " → ") : "Cheapest"}
+            </label>
+          ))}
+        </div>
+      )}
       <div className="px-4 py-3">
         <h2 className="text-lg font-extrabold">Tap a price</h2>
-        <p className="text-sm text-soft">The cheapest round trip for each pair of dates{currency === "CAD" ? ", in approximate CAD" : ""}. Green is the lowest.</p>
+        <p className="text-sm text-soft">The cheapest round trip for each pair of dates, in {CURRENCY}. Green is the lowest.</p>
       </div>
       {grid.cheapest === null
         ? <p className="px-4 pb-4">{failed.length < calendars.length && "Google had no prices for these dates. "}<Link href="/" className="font-bold text-link underline">Change the search</Link></p>
-        : <PriceGrid grid={grid} currency={currency} rate={rate} showRoute={routes.length > 1 && !route} budget={q.currency === currency ? q.budget : null} picked={cell} onPick={setCell} />}
+        : <PriceGrid grid={grid} showRoute={routes.length > 1 && !route} budget={q.budget} picked={cell} onPick={setCell} />}
       {q.maxStops !== null && <p className="px-4 pt-3 text-sm text-soft">These prices include flights with any number of stops. Your stops limit applies once you see the flights.</p>}
 
       {cell && (

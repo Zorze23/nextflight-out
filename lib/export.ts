@@ -1,10 +1,10 @@
-import { arrivesDaysLater, companyLabel, googleFlightsUrl, googleTripUrl, money, stopsLabel, toCad } from "./flights";
+import { amount, arrivesDaysLater, companyLabel, CURRENCY, googleFlightsUrl, googleTripUrl, stopsLabel } from "./flights";
 import { daysBetween, formatCheckedAt, formatDate, formatMinutes, formatTime } from "./time";
 import { nightsThere } from "./trips";
 import { isGroup, ONE_ADULT, totalOf, travellersLabel } from "./travellers";
 import type { Flight, MultiTrip, Stop, Travellers, Trip } from "./types";
 
-export interface ExportInfo { rate: number | null; checkedAt: string | null; sample: boolean; travellers?: Travellers }
+export interface ExportInfo { checkedAt: string | null; sample: boolean; travellers?: Travellers }
 
 function times(f: Flight): string {
   const later = arrivesDaysLater(f);
@@ -17,16 +17,15 @@ function stops(f: Flight): string {
   return `${stopsLabel(f)}: ${f.layovers.map((l) => `${l.iata} (${formatMinutes(l.minutes)})`).join(", ")}`;
 }
 
-function price(f: { priceUsd: number | null }, { rate, travellers }: ExportInfo, bold: boolean): string {
+function price(f: { price: number | null }, { travellers }: ExportInfo, bold: boolean): string {
   const b = bold ? "*" : "";
-  if (f.priceUsd === null) return `${b}Price: Check airline${b}`;
-  const cad = toCad(f.priceUsd, rate);
-  return `${b}${money(f.priceUsd)} USD${b}${cad === null ? "" : ` (~${money(cad)} CAD)`}${travellers && isGroup(travellers) ? ` total for ${travellersLabel(travellers)}` : ""}`;
+  if (f.price === null) return `${b}Price: Check airline${b}`;
+  return `${b}${amount(f.price)}${b}${travellers && isGroup(travellers) ? ` total for ${travellersLabel(travellers)}` : ""}`;
 }
 
 /** Says who the price covers when it is more than one person */
 export const priceHeading = ({ travellers = ONE_ADULT }: ExportInfo, round: boolean) =>
-  `${round ? "Trip price" : "Price"}${isGroup(travellers) ? ` for ${totalOf(travellers)} travellers` : ""} (USD)`;
+  `${round ? "Trip price" : "Price"}${isGroup(travellers) ? ` for ${totalOf(travellers)} travellers` : ""} (${CURRENCY})`;
 
 export function footer({ checkedAt, sample }: ExportInfo): string {
   if (sample) return "Sample data, not live prices";
@@ -103,23 +102,23 @@ const UNKNOWN = "Check airline";
 const stopCells = (s: Stop) => [s.date, formatTime(s.time), s.place.country ?? UNKNOWN, s.place.province ?? UNKNOWN, s.place.iata];
 
 /** One spreadsheet line. Round trips take two lines, with the total on the first. */
-export interface SheetLine { flight: Flight; trip?: number; leg?: string; priceUsd: number | null | "above"; url: string }
+export interface SheetLine { flight: Flight; trip?: number; leg?: string; price: number | null | "above"; url: string }
 
 export const flightLines = (flights: Flight[], who?: Travellers): SheetLine[] => flights.map((flight) => ({
-  flight, priceUsd: flight.priceUsd,
+  flight, price: flight.price,
   url: googleFlightsUrl([flight.depart.place.iata], [flight.arrive.place.iata], flight.depart.date, who),
 }));
 
 export const tripLines = (trips: Trip[], who?: Travellers): SheetLine[] => trips.flatMap((t, i) => {
   const url = googleTripUrl(t.going.depart.place.iata, t.going.arrive.place.iata, t.going.depart.date, t.back.depart.date, who);
   return [
-    { flight: t.going, trip: i + 1, leg: "Going", priceUsd: t.priceUsd, url },
-    { flight: t.back, trip: i + 1, leg: "Coming back", priceUsd: "above", url },
+    { flight: t.going, trip: i + 1, leg: "Going", price: t.price, url },
+    { flight: t.back, trip: i + 1, leg: "Coming back", price: "above", url },
   ] satisfies SheetLine[];
 });
 
 export const multiLines = (trips: MultiTrip[]): SheetLine[] => trips.flatMap((t, i) => t.flights.map((flight, j): SheetLine => ({
-  flight, trip: i + 1, leg: `Flight ${j + 1}`, priceUsd: j ? "above" : t.priceUsd, url: t.url,
+  flight, trip: i + 1, leg: `Flight ${j + 1}`, price: j ? "above" : t.price, url: t.url,
 })));
 
 export const INCLUDED = "In the total above";
@@ -133,15 +132,14 @@ export function sheetRows(lines: SheetLine[], info: ExportInfo): string[][] {
       "Departure date", "Departure time", "Departure country", "Departure province/state", "Departure airport",
       "Arrival date", "Arrival time", "Arrival country", "Arrival province/state", "Arrival airport",
       "Total trip time", "Number of flights", "Companies and flight numbers", "Layovers", "Carry-on",
-      priceHeading(info, round), "Approx. CAD", "Booking link"],
-    ...lines.map(({ flight: f, trip, leg, priceUsd, url }) => [
+      priceHeading(info, round), "Booking link"],
+    ...lines.map(({ flight: f, trip, leg, price, url }) => [
       ...(round ? [String(trip), leg ?? ""] : []),
       ...stopCells(f.depart), ...stopCells(f.arrive),
       formatMinutes(f.totalMinutes), String(f.segments.length), companyLabel(f),
       f.layovers.length ? f.layovers.map((l) => `${l.iata} ${formatMinutes(l.minutes)}`).join(", ") : "Nonstop",
       f.carryOn,
-      ...(priceUsd === "above" ? [INCLUDED, INCLUDED] : priceUsd === null ? [UNKNOWN, UNKNOWN]
-        : [String(priceUsd), String(toCad(priceUsd, info.rate) ?? "Rate unavailable")]),
+      price === "above" ? INCLUDED : price === null ? UNKNOWN : String(price),
       url,
     ]),
     ...(note ? [[], [note]] : []),

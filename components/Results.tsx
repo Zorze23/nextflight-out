@@ -33,7 +33,7 @@ export function Results() {
 }
 
 function Loaded({ results }: { results: ResultSet }) {
-  const { query, rate, sample } = results;
+  const { query, sample } = results;
   const who = travellersOf(query);
   const [sort, setSort] = useState<Sort>({ key: "departure", desc: false });
   const [filters, setFilters] = useState<Filters>(() => filtersFromQuery(query));
@@ -42,7 +42,7 @@ function Loaded({ results }: { results: ResultSet }) {
   const [retrying, setRetrying] = useState<string | null>(null);
 
   const all = useMemo(() => sortFlights(allFlights(results), sort), [results, sort]);
-  const shown = useMemo(() => filterFlights(all, filters, rate), [all, filters, rate]);
+  const shown = useMemo(() => filterFlights(all, filters), [all, filters]);
   const chosen = all.filter((f) => picked.has(f.id));
   const shownIds = new Set(shown.map((f) => f.id));
   const checkedAt = oldestCheck(results);
@@ -71,8 +71,8 @@ function Loaded({ results }: { results: ResultSet }) {
   }
 
   const sending = chosen.length ? chosen : shown;
-  const info = { rate, checkedAt, sample, travellers: who };
-  const table = { flights: shown, rate, query, sort, onSort, picked, onPick, onPickAll, allPicked };
+  const info = { checkedAt, sample, travellers: who };
+  const table = { flights: shown, query, sort, onSort, picked, onPick, onPickAll, allPicked };
 
   return (
     <div className="mx-auto max-w-[90rem] pb-40">
@@ -82,7 +82,6 @@ function Loaded({ results }: { results: ResultSet }) {
         {isGroup(who) && <p>{travellersLabel(who)}. Prices are for everyone together.</p>}
         <p className="text-sm text-soft">
           {sample ? "Sample flights for 1 adult, not live prices." : checkedAt ? `Prices checked at ${formatCheckedAt(checkedAt)}.` : "No prices yet."}
-          {!sample && rate === null && " The CAD rate isn't available right now."}
         </p>
         {!sample && <SearchesLeft className="mt-1 text-sm" />}
       </div>
@@ -105,7 +104,7 @@ function Loaded({ results }: { results: ResultSet }) {
           {showFilters ? "Hide filters" : `Filters${active ? ` (${active})` : ""}`}
         </button>
       </div>
-      {showFilters && <FilterPanel flights={all} filters={filters} onChange={setFilters} rate={rate} seats={seatsOf(who)} />}
+      {showFilters && <FilterPanel flights={all} filters={filters} onChange={setFilters} seats={seatsOf(who)} />}
 
       {shown.length > 0 ? (
         <>
@@ -117,7 +116,7 @@ function Loaded({ results }: { results: ResultSet }) {
           {all.length ? (
             <>
               <p>No flights match your filters.</p>
-              <button type="button" className="btn" onClick={() => setFilters({ ...NO_FILTERS, currency: filters.currency })}>Clear filters</button>
+              <button type="button" className="btn" onClick={() => setFilters(NO_FILTERS)}>Clear filters</button>
             </>
           ) : troubled.length < results.days.length && <p>No flights came back for these airports and dates. Try nearby airports or another day{isGroup(who) && `, or fewer travellers. There may not be ${totalOf(who)} seats left together`}.</p>}
           <p><Link href="/" className="font-bold text-link underline">Change the search</Link></p>

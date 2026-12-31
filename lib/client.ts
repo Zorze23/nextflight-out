@@ -36,10 +36,6 @@ export async function fetchMulti(legs: MultiLeg[], token: string | null, travell
   catch (e) { return { state: "failed", flights: [], checkedAt: null, message: problem(e) }; }
 }
 
-export async function fetchRate(): Promise<number | null> {
-  try { return (await (await fetch("/api/rate")).json()).rate ?? null; } catch { return null; }
-}
-
 export async function copyText(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);

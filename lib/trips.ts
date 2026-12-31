@@ -58,13 +58,13 @@ export function buildGrid(q: Query, results: CalendarResult[], route: string | n
       if (!returnsFor(q, p.out).includes(p.back)) continue;
       const key = `${p.out}>${p.back}`;
       const known = best.get(key);
-      if (!known || p.priceUsd < known.priceUsd) best.set(key, { ...p, from: r.from, to: r.to });
+      if (!known || p.price < known.price) best.set(key, { ...p, from: r.from, to: r.to });
     }
   }
   const columns = q.stay === "length"
     ? Array.from({ length: q.maxDays - q.minDays + 1 }, (_, i) => q.minDays + i)
     : dateRange(q.returnFrom, q.returnTo);
-  const all = [...best.values()].map((c) => c.priceUsd);
+  const all = [...best.values()].map((c) => c.price);
   return {
     departures: dateRange(q.departFrom, q.departTo),
     columns,

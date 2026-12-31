@@ -29,7 +29,7 @@ const ROWS: Row[] = [
 
 const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
 
-export const SAMPLE_FLIGHTS: Flight[] = ROWS.map(([from, to, dep, arr, airline, numbers, stop, priceUsd, carryOn]) => ({
+export const SAMPLE_FLIGHTS: Flight[] = ROWS.map(([from, to, dep, arr, airline, numbers, stop, usd, carryOn]) => ({
   id: `sample-${from}-${to}-${numbers.join("-")}`,
   depart: { date: DATE, time: dep, place: PLACES[from] },
   arrive: { date: DATE, time: arr, place: PLACES[to] },
@@ -39,7 +39,7 @@ export const SAMPLE_FLIGHTS: Flight[] = ROWS.map(([from, to, dep, arr, airline, 
   layovers: stop ? [{ iata: stop[0], name: null, minutes: stop[1] } satisfies Layover] : [],
   carryOn,
   checkedBag: "Check airline",
-  priceUsd,
+  price: Math.round(usd * 1.395),
   bookingToken: null,
 }));
 
@@ -49,13 +49,11 @@ const TO = ["YYZ", "YTZ", "YOW", "YUL"];
 export const SAMPLE_QUERY: Query = {
   from: FROM, to: TO, departFrom: DATE, departTo: DATE,
   trip: "oneway", stay: "length", minDays: 7, maxDays: 7, returnFrom: DATE, returnTo: DATE, path: [], stays: [],
-  travellers: { adults: 1, children: 0, seatInfants: 0, lapInfants: 0 }, budget: null, currency: "USD", carryOn: false, checkedBag: false, maxStops: null,
+  travellers: { adults: 1, children: 0, seatInfants: 0, lapInfants: 0 }, budget: null, carryOn: false, checkedBag: false, maxStops: null,
 };
 
 export const SAMPLE_RESULT: ResultSet = {
   query: SAMPLE_QUERY,
-  // A fixed rate that matches the sample prices, not today's rate.
-  rate: 1.395,
   sample: true,
   days: [{
     date: DATE, state: "sample", flights: SAMPLE_FLIGHTS, checkedAt: null, message: null,

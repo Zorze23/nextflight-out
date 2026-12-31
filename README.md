@@ -63,7 +63,7 @@ The site refuses to open online if the key is set without a password.
 | `app/` | Pages, plus the server routes in `app/api/` |
 | `components/` | The pieces the pages are built from |
 | `lib/` | Sorting, filters, exports and sample flights |
-| `lib/server/` | Server-only code: SerpApi, saved results, password, exchange rate |
+| `lib/server/` | Server-only code: SerpApi, saved results, password |
 | `tests/` | Tests |
 
 Built with Next.js, TypeScript, Tailwind, SerpApi, OurAirports, Bank of Canada rates, ExcelJS and Upstash Redis.

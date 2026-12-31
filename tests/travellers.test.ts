@@ -26,10 +26,10 @@ describe("travellers", () => {
     expect([scaleBudget(500, group(1), group(4)), scaleBudget(2000, group(4), group(1)), scaleBudget(null, group(1), group(2))]).toEqual([2000, 500, null]);
   });
   it("says who the price covers in what gets sent", () => {
-    const info = { rate: null, checkedAt: null, sample: false, travellers: group(2, 2) };
-    expect(whatsappText([S[1]], info)).toContain("*$172 USD* total for 2 adults, 2 children");
-    expect(priceHeading(info, false)).toBe("Price for 4 travellers (USD)");
-    expect(priceHeading({ ...info, travellers: ONE_ADULT }, true)).toBe("Trip price (USD)");
+    const info = { checkedAt: null, sample: false, travellers: group(2, 2) };
+    expect(whatsappText([S[1]], info)).toContain("*$240 CAD* total for 2 adults, 2 children");
+    expect(priceHeading(info, false)).toBe("Price for 4 travellers (CAD)");
+    expect(priceHeading({ ...info, travellers: ONE_ADULT }, true)).toBe("Trip price (CAD)");
   });
   it("uses Google's own codes, where a lap baby is 3 and a baby in a seat is 4", () => {
     const bytes = (t: ReturnType<typeof group>) => [...Buffer.from(new URL(googleSearchUrl([{ from: ["MIA"], to: ["YYZ"], date: "2027-01-20" }], "oneway", t)).searchParams.get("tfs")!, "base64url")];
@@ -49,6 +49,7 @@ describe("searching for a group", () => {
     const family = await searchDay(["MIA"], ["YYZ"], "2027-02-01", group(2, 1, 1, 1));
     expect(family.state).toBe("live");
     expect((await searchDay(["MIA"], ["YYZ"], "2027-02-01", group(2, 1, 1, 1))).state).toBe("saved");
+    expect(asked[1].get("currency")).toBe("CAD");
     expect(["adults", "children", "infants_in_seat", "infants_on_lap"].map((k) => asked[1].get(k))).toEqual(["2", "1", "1", "1"]);
   });
 });

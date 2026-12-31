@@ -8,7 +8,7 @@ import type { Flight, Query, Stop } from "@/lib/types";
 import { bagNote, BookingLinks, LayoverTag, Price } from "./FlightParts";
 
 interface Props {
-  flights: Flight[]; rate: number | null; query: Query; sort: Sort; onSort: (key: SortKey) => void;
+  flights: Flight[]; query: Query; sort: Sort; onSort: (key: SortKey) => void;
   picked: Set<string>; onPick: (id: string) => void; onPickAll: () => void; allPicked: boolean;
 }
 
@@ -18,7 +18,7 @@ const Arrow = ({ sort, k }: { sort: Sort; k: SortKey }) =>
 const placeText = (s: Stop) => [s.place.city ?? s.place.airport, s.place.province, s.place.country].filter(Boolean).join(", ") || "Check airline";
 
 /** Phones: six columns laid out as three on top of three. Tapping a row shows the rest. */
-export function PhoneTable({ flights, rate, query, sort, onSort, picked, onPick, onPickAll, allPicked }: Props) {
+export function PhoneTable({ flights, query, sort, onSort, picked, onPick, onPickAll, allPicked }: Props) {
   const [open, setOpen] = useState<string | null>(null);
   const heads: [SortKey, string][] = [
     ["departure", "Departs"], ["arrival", "Arrives"], ["price", "Price"],
@@ -57,7 +57,7 @@ export function PhoneTable({ flights, rate, query, sort, onSort, picked, onPick,
                   <span><b className="block text-lg leading-tight whitespace-nowrap">{formatTime(f.depart.time)}</b><span className="text-sm text-soft">{formatDate(f.depart.date)}</span></span>
                   <span><b className="block text-lg leading-tight whitespace-nowrap">{formatTime(f.arrive.time)}</b>
                     <span className="text-sm text-soft">{later ? formatDate(f.arrive.date) : "Same day"}</span></span>
-                  <span><Price flight={f} rate={rate} travellers={travellersOf(query)} /></span>
+                  <span><Price flight={f} travellers={travellersOf(query)} /></span>
                   <span className="text-sm font-bold whitespace-nowrap">{f.depart.place.iata} → {f.arrive.place.iata}</span>
                   <span className="pr-2 text-sm">{companyLabel(f)}</span>
                   <span className="space-y-1 text-sm">
@@ -99,7 +99,7 @@ function StopCell({ stop }: { stop: Stop }) {
   );
 }
 
-export function WideTable({ flights, rate, query, sort, onSort, picked, onPick, onPickAll, allPicked }: Props) {
+export function WideTable({ flights, query, sort, onSort, picked, onPick, onPickAll, allPicked }: Props) {
   const heads: [SortKey, string][] = [
     ["departure", "Departure"], ["arrival", "Arrival"], ["duration", "Total time"], ["flights", "Flights"],
     ["company", "Companies"], ["stops", "Layovers"], ["carryOn", "Carry-on"], ["price", "Price"],
@@ -131,7 +131,7 @@ export function WideTable({ flights, rate, query, sort, onSort, picked, onPick, 
                 <td className="px-3 py-3 font-semibold">{companyLabel(f)}</td>
                 <td className="px-3 py-3">{f.layovers.length ? <span className="flex flex-col items-start gap-1">{f.layovers.map((l, i) => <LayoverTag key={i} layover={l} />)}</span> : "Nonstop"}</td>
                 <td className="px-3 py-3">{f.carryOn}{note && <span className="mt-1 block font-semibold">{note}</span>}</td>
-                <td className="px-3 py-3"><Price flight={f} rate={rate} travellers={travellersOf(query)} /></td>
+                <td className="px-3 py-3"><Price flight={f} travellers={travellersOf(query)} /></td>
                 <td className="px-3 py-1"><BookingLinks flight={f} query={query} /></td>
               </tr>
           );

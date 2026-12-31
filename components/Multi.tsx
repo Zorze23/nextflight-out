@@ -6,8 +6,8 @@ import { useMemo, useState } from "react";
 import { startCheckout } from "@/lib/checkout";
 import { fetchCalendar, fetchMulti } from "@/lib/client";
 import { multiLines, multiPlainText, multiWhatsappText, stayText } from "@/lib/export";
-import { googleSearchUrl, money, toCad } from "@/lib/flights";
-import { legsFor, rankDates, windows, type DateSet } from "@/lib/multi";
+import { CURRENCY, googleSearchUrl, money } from "@/lib/flights";
+import { legsFor, rankDates, windows } from "@/lib/multi";
 import { refreshQuota } from "@/lib/quota";
 import { updateMulti, useMulti } from "@/lib/store";
 import { formatCheckedAt, formatDate } from "@/lib/time";
@@ -34,7 +34,7 @@ export function Multi() {
 }
 
 function Loaded({ trip }: { trip: MultiSet }) {
-  const { query: q, rate, calendars, dates, chosen, options } = trip;
+  const { query: q, calendars, dates, chosen, options } = trip;
   const who = travellersOf(q);
   const update = (part: Partial<MultiSet>) => updateMulti(q, part);
   const [busy, setBusy] = useState(false);
@@ -74,7 +74,7 @@ function Loaded({ trip }: { trip: MultiSet }) {
         <h1 className="text-xl leading-snug font-extrabold">{q.path.join(" → ")}</h1>
         <p>Multi-city, {q.path.length - 1} flights{dates && `, ${formatDate(dates[0])} to ${formatDate(dates.at(-1)!)}`}</p>
         {isGroup(who) && <p>{travellersLabel(who)}. Prices are for everyone together.</p>}
-        <p className="text-sm text-soft">{checks[0] ? `Prices checked at ${formatCheckedAt(checks[0])}.` : ""}{rate === null && " The CAD rate isn't available right now."}</p>
+        <p className="text-sm text-soft">{checks[0] ? `Prices checked at ${formatCheckedAt(checks[0])}.` : ""}</p>
         <SearchesLeft className="mt-1 text-sm" />
       </div>
 
@@ -91,7 +91,7 @@ function Loaded({ trip }: { trip: MultiSet }) {
                     <h2 className="font-extrabold">Flight {i + 1}</h2>
                     <button type="button" className={LINK} disabled={busy} aria-label={`Change flight ${i + 1}`} onClick={() => go({ dates, chosen: chosen.slice(0, i) })}>Change (1 search)</button>
                   </div>
-                  <FlightSummary flight={f} rate={rate} query={q} hidePrice />
+                  <FlightSummary flight={f} query={q} hidePrice />
                 </li>
               ))}
             </ol>
@@ -100,19 +100,19 @@ function Loaded({ trip }: { trip: MultiSet }) {
           <p className="px-4 text-sm text-soft">{isLast ? "Prices are Google's total for the whole trip." : "Prices are Google's total for the whole trip, with the cheapest flights after this one."}</p>
           <Leg state={options} url={url} loading={busy} onRetry={() => load(dates, chosen)}>
             {(flights) => {
-              const whole = (f: Flight): MultiTrip => ({ flights: [...chosen, f], priceUsd: f.priceUsd, url });
+              const whole = (f: Flight): MultiTrip => ({ flights: [...chosen, f], price: f.price, url });
               const ticked = flights.filter((f) => picked.has(f.id)).map(whole);
-              const info = { rate, checkedAt: options?.checkedAt ?? null, sample: false, travellers: who };
+              const info = { checkedAt: options?.checkedAt ?? null, sample: false, travellers: who };
               const book = (f: Flight) => {
                 startCheckout({
-                  kind: "multi", query: q, rate, flights: [...chosen, f], priceUsd: f.priceUsd, checkedAt: info.checkedAt,
+                  kind: "multi", query: q, flights: [...chosen, f], price: f.price, checkedAt: info.checkedAt,
                   request: f.bookingToken ? { token: f.bookingToken, legs, travellers: who } : null,
                 });
                 router.push("/book");
               };
               return (
                 <>
-                  <LegList key={step} flights={flights} query={q} rate={rate}>
+                  <LegList key={step} flights={flights} query={q}>
                     {(f) => !isLast ? (f.departureToken
                       ? <button type="button" className="btn w-full text-sm" disabled={busy} onClick={() => go({ dates, chosen: [...chosen, f] })}>Choose and see flight {step + 2} (1 search)</button>
                       : <p className="text-sm">Google didn&apos;t share the next flights for this one. <a className="font-bold text-link underline" target="_blank" rel="noreferrer" href={url}>Open Google Flights</a></p>
@@ -135,12 +135,11 @@ function Loaded({ trip }: { trip: MultiSet }) {
 function DateStep({ trip, busy, run, onPick }: {
   trip: MultiSet; busy: boolean; run: (work: () => Promise<Partial<MultiSet>>) => Promise<void>; onPick: (dates: string[]) => void;
 }) {
-  const { query: q, rate, calendars } = trip;
+  const { query: q, calendars } = trip;
   const [count, setCount] = useState(5);
   const sets = useMemo(() => rankDates(q, calendars), [q, calendars]);
   const again = calendars.filter((c) => c.state === "failed" || c.state === "old");
   const empty = calendars.flatMap((c, i) => (c.state !== "failed" && !c.prices.length ? [`flight ${i + 1} (${c.request.from} → ${c.request.to})`] : []));
-  const price = (s: DateSet) => { const cad = toCad(s.total, rate); return cad === null ? null : `~${money(cad)} CAD`; };
 
   const retry = () => run(async () => {
     const fresh = await Promise.all(again.map((c) => fetchCalendar(c.request)));
@@ -170,7 +169,7 @@ function DateStep({ trip, busy, run, onPick }: {
                       <li key={i}><b>{formatDate(d)}</b> {q.path[i]} → {q.path[i + 1]} <span className="text-soft">{money(s.prices[i])}</span></li>
                     ))}
                   </ul>
-                  <p className="flex-none text-right"><b className="block text-lg leading-tight">{money(s.total)}</b><span className="text-sm text-soft">{price(s) ?? "USD"}</span>{eachPrice(s.total, travellersOf(q)) && <span className="block text-sm">{eachPrice(s.total, travellersOf(q))}</span>}</p>
+                  <p className="flex-none text-right"><b className="block text-lg leading-tight">{money(s.total)}</b><span className="text-sm text-soft">{CURRENCY}</span>{eachPrice(s.total, travellersOf(q)) && <span className="block text-sm">{eachPrice(s.total, travellersOf(q))}</span>}</p>
                 </div>
                 <button type="button" className="btn w-full text-sm" disabled={busy} onClick={() => onPick(s.dates)}>See flights (1 search)</button>
               </li>

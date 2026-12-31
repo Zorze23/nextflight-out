@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { post } from "@/lib/client";
-import { googleFlightsUrl, layoverTone, money, toCad, type LayoverTone } from "@/lib/flights";
+import { amount, CURRENCY, googleFlightsUrl, layoverTone, money, type LayoverTone } from "@/lib/flights";
 import { refreshQuota } from "@/lib/quota";
 import { formatMinutes } from "@/lib/time";
+import { bestSeller } from "@/lib/sellers";
 import { eachPrice, travellersOf } from "@/lib/travellers";
 import type { Booking, BookingLink, Flight, Layover, Query, Travellers } from "@/lib/types";
 
@@ -21,14 +22,13 @@ export function LayoverTag({ layover: l }: { layover: Layover }) {
   );
 }
 
-export function Price({ flight, rate, travellers }: { flight: Flight; rate: number | null; travellers: Travellers }) {
-  if (flight.priceUsd === null) return <span className="text-sm font-semibold">Check airline</span>;
-  const cad = toCad(flight.priceUsd, rate);
-  const each = eachPrice(flight.priceUsd, travellers);
+export function Price({ flight, travellers }: { flight: Flight; travellers: Travellers }) {
+  if (flight.price === null) return <span className="text-sm font-semibold">Check airline</span>;
+  const each = eachPrice(flight.price, travellers);
   return (
     <>
-      <span className="block text-lg leading-tight font-extrabold">{money(flight.priceUsd)}</span>
-      <span className="block text-sm text-soft">{cad === null ? "USD" : `~${money(cad)} CAD`}</span>
+      <span className="block text-lg leading-tight font-extrabold">{money(flight.price)}</span>
+      <span className="block text-sm text-soft">{CURRENCY}</span>
       {each && <span className="block text-sm whitespace-nowrap">{each}</span>}
     </>
   );
@@ -79,7 +79,7 @@ export function BookingLinks({ flight: f, query }: { flight: Flight; query: Quer
         href={googleFlightsUrl([from], [to], f.depart.date, travellers)}>Open in Google Flights</a>
       {f.bookingToken && (state === null || state === "loading") && (
         <button type="button" className="btn block text-sm" disabled={state === "loading"} onClick={find}>
-          {state === "loading" ? "Finding links…" : "Get booking links (1 search)"}
+          {state === "loading" ? "Finding the cheapest…" : "Find the cheapest seller (1 search)"}
         </button>
       )}
       {state && typeof state === "object" && "error" in state && (
@@ -87,9 +87,9 @@ export function BookingLinks({ flight: f, query }: { flight: Flight; query: Quer
       )}
       {state && typeof state === "object" && "options" in state && (
         <div className="space-y-2 text-sm">
-          {!state.options.length && <p>No booking links came back. Use Google Flights instead.</p>}
-          {state.options.flatMap((o) => o.links).map((l, i) => (
-            <SellerButton key={i} link={l} name={`${l.seller}${l.priceUsd === null ? "" : `, ${money(l.priceUsd)} USD`}`} />
+          {!state.options.length && <p>No booking link came back. Use Google Flights instead.</p>}
+          {(bestSeller(state.options)?.links ?? []).map((l, i) => (
+            <SellerButton key={i} link={l} main name={`Book with ${l.seller}${l.price === null ? "" : `, ${amount(l.price)}`}`} />
           ))}
           {state.bags.length > 0 && <p>Bags: {state.bags.join(", ")}</p>}
         </div>

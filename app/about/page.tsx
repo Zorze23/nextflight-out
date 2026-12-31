@@ -20,7 +20,8 @@ export default function About() {
           <li>Multi-city trips compare dates first, using one-way prices as an estimate. You see the real total when you pick flights.</li>
           <li>You can search for up to 9 travellers, with at least one adult. Prices are Google&apos;s total for everyone, so a group can pay more each when the cheapest seats run out.</li>
           <li>Results are saved for 30 minutes. Sorting, filtering and sending them uses no searches.</li>
-          <li>Canadian prices are approximate and use the Bank of Canada rate.</li>
+          <li>Prices are in Canadian dollars, straight from Google.</li>
+          <li>The booking page shows the cheapest seller. When prices are the same, the airline itself comes first, then the best-known travel sites.</li>
           <li>If something is missing, the flight stays in the list and says “Check airline”.</li>
           <li>Always confirm the price and bag rules before you book.</li>
         </ul>

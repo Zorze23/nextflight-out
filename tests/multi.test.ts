@@ -13,7 +13,7 @@ const q: Query = {
 const fixedQ: Query = { ...q, departTo: q.departFrom, stays: [{ min: 3, max: 3 }, { min: 2, max: 2 }] };
 const cal = (prices: Record<string, number>): CalendarResult => ({
   request: { from: "", to: "", start: "", end: "", days: null, oneWay: true }, state: "live", checkedAt: null, message: null,
-  prices: Object.entries(prices).map(([out, priceUsd]) => ({ out, back: out, priceUsd })),
+  prices: Object.entries(prices).map(([out, price]) => ({ out, back: out, price })),
 });
 
 describe("multi-city dates", () => {
@@ -52,12 +52,12 @@ describe("multi-city dates", () => {
 
 describe("multi-city exports", () => {
   const next = { ...S[5], depart: { ...S[5].depart, date: "2027-01-03" }, arrive: { ...S[5].arrive, date: "2027-01-03" } };
-  const trip = { flights: [S[4], next], priceUsd: 640, url: "https://www.google.com/travel/flights" };
-  const info = { rate: null, checkedAt: null, sample: false };
+  const trip = { flights: [S[4], next], price: 640, url: "https://www.google.com/travel/flights" };
+  const info = { checkedAt: null, sample: false };
   it("sends every flight, the nights between, and one total", () => {
     expect(multiWhatsappText([trip], info)).toBe([
       "*Thu Dec 31 | 8:00 AM → 11:05 AM*", "FLL → YYZ | Air Canada 1621", "Nonstop", "3 nights in Toronto",
-      "*Sun Jan 3 | 12:55 PM → 9:22 PM*", "FLL → YTZ | Porter 572 + 2486", "1 stop: YUL (3h 23m)", "Whole trip: *$640 USD*"].join("\n"));
+      "*Sun Jan 3 | 12:55 PM → 9:22 PM*", "FLL → YTZ | Porter 572 + 2486", "1 stop: YUL (3h 23m)", "Whole trip: *$640 CAD*"].join("\n"));
   });
   it("lists each flight with the total once", () => {
     const rows = sheetRows(multiLines([trip]), info);
@@ -75,7 +75,7 @@ describe("asking SerpApi for multi-city", () => {
       return new Response(JSON.stringify({ prices: [{ outbound_date: "2027-02-17", price: 210 }], search_metadata: { google_flights_url: "https://evil.example/" } }));
     });
     const legs = legsFor(fixedQ, fixedDates(fixedQ)!);
-    expect((await searchCalendar(planMulti(q)[0])).prices).toEqual([{ out: "2027-02-17", back: "2027-02-17", priceUsd: 210 }]);
+    expect((await searchCalendar(planMulti(q)[0])).prices).toEqual([{ out: "2027-02-17", back: "2027-02-17", price: 210 }]);
     expect(sent[0]).toMatchObject({ type: "2", date_range_start: "2027-02-17" });
     expect(sent[0]).not.toHaveProperty("round_trip_days");
     expect(sent[0]).not.toHaveProperty("fixed_outbound_date");

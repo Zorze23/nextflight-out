@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { arrivesDaysLater, companyLabel, sortFlights, stopsLabel, stopsOf, toCad, type SortKey } from "@/lib/flights";
+import { arrivesDaysLater, companyLabel, sortFlights, stopsLabel, stopsOf, type SortKey } from "@/lib/flights";
 import { formatDate, formatMinutes, formatTime } from "@/lib/time";
 import { isGroup, totalOf, travellersOf } from "@/lib/travellers";
 import type { Flight, Query } from "@/lib/types";
@@ -9,8 +9,8 @@ import { bagNote, LayoverTag, Price } from "./FlightParts";
 
 const SORTS: [SortKey, string][] = [["price", "Price"], ["departure", "Departure"], ["duration", "Total time"]];
 
-export function FlightSummary({ flight: f, rate, query, hidePrice = false }: {
-  flight: Flight; rate: number | null; query: Query; hidePrice?: boolean;
+export function FlightSummary({ flight: f, query, hidePrice = false }: {
+  flight: Flight; query: Query; hidePrice?: boolean;
 }) {
   const later = arrivesDaysLater(f);
   const note = bagNote(f, query);
@@ -24,21 +24,20 @@ export function FlightSummary({ flight: f, rate, query, hidePrice = false }: {
         <span className="mt-1 flex flex-wrap items-center gap-1.5 text-sm">{stopsLabel(f)}{f.layovers.map((l, i) => <LayoverTag key={i} layover={l} />)}</span>
         {note && <span className="block text-sm font-semibold">{note}</span>}
       </div>
-      {!hidePrice && <div className="flex-none text-right"><Price flight={f} rate={rate} travellers={travellersOf(query)} /></div>}
+      {!hidePrice && <div className="flex-none text-right"><Price flight={f} travellers={travellersOf(query)} /></div>}
     </div>
   );
 }
 
 /** Flights for one direction of a round trip */
-export function LegList({ flights, query, rate, children }: {
-  flights: Flight[]; query: Query; rate: number | null; children: (f: Flight) => React.ReactNode;
+export function LegList({ flights, query, children }: {
+  flights: Flight[]; query: Query; children: (f: Flight) => React.ReactNode;
 }) {
   const [sort, setSort] = useState<SortKey>("price");
   const [all, setAll] = useState(false);
   const fits = (f: Flight) => {
     if (query.maxStops !== null && stopsOf(f) > query.maxStops) return false;
-    const price = query.currency === "CAD" ? toCad(f.priceUsd, rate) : f.priceUsd;
-    return query.budget === null || price === null || price <= query.budget;
+    return query.budget === null || f.price === null || f.price <= query.budget;
   };
   const kept = flights.filter(fits);
   const shown = sortFlights(all ? flights : kept, { key: sort, desc: false });
@@ -58,7 +57,7 @@ export function LegList({ flights, query, rate, children }: {
       )}
       <ul className="border-t border-line">
         {shown.map((f) => (
-          <li key={f.id} className="space-y-2 border-b border-line px-4 py-3"><FlightSummary flight={f} rate={rate} query={query} />{children(f)}</li>
+          <li key={f.id} className="space-y-2 border-b border-line px-4 py-3"><FlightSummary flight={f} query={query} />{children(f)}</li>
         ))}
       </ul>
       {!shown.length && !flights.length && <p className="p-4">No flights came back for these dates. Try another price{isGroup(travellersOf(query)) && `, or fewer travellers. There may not be ${totalOf(travellersOf(query))} seats left together`}.</p>}

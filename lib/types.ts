@@ -32,14 +32,14 @@ export interface Flight {
   layovers: Layover[];
   carryOn: BagStatus;
   checkedBag: BagStatus;
-  priceUsd: number | null;
+  /** In CURRENCY, for everyone travelling */
+  price: number | null;
   /** Used to look up the airline's own booking link */
   bookingToken: string | null;
   /** Round trips only: used to look up the flights back */
   departureToken?: string | null;
 }
 
-export type Currency = "USD" | "CAD";
 export type MaxStops = 0 | 1 | null;
 
 export interface Travellers {
@@ -72,7 +72,6 @@ export interface Query {
   travellers: Travellers;
   /** For everyone together. null means any price. */
   budget: number | null;
-  currency: Currency;
   carryOn: boolean;
   checkedBag: boolean;
   maxStops: MaxStops;
@@ -91,8 +90,6 @@ export interface DayResult {
 export interface ResultSet {
   query: Query;
   days: DayResult[];
-  /** CAD per 1 USD, or null if the Bank of Canada rate is unavailable */
-  rate: number | null;
   sample: boolean;
 }
 
@@ -117,7 +114,7 @@ export interface CalendarRequest {
   /** Left out for one adult */
   travellers?: Travellers;
 }
-export interface DatePrice { out: string; back: string; priceUsd: number }
+export interface DatePrice { out: string; back: string; price: number }
 export interface CalendarResult {
   request: CalendarRequest;
   state: "live" | "saved" | "old" | "failed";
@@ -138,7 +135,6 @@ export interface TripFlights {
 }
 export interface TripSet {
   query: Query;
-  rate: number | null;
   calendars: CalendarResult[];
   cell: TripCell | null;
   going: TripFlights | null;
@@ -146,12 +142,11 @@ export interface TripSet {
   back: TripFlights | null;
 }
 /** A finished choice: both flights and one total */
-export interface Trip { going: Flight; back: Flight; priceUsd: number | null }
+export interface Trip { going: Flight; back: Flight; price: number | null }
 
 export interface MultiLeg { from: string; to: string; date: string }
 export interface MultiSet {
   query: Query;
-  rate: number | null;
   /** One per flight, in order. Empty when the dates were fixed. */
   calendars: CalendarResult[];
   dates: string[] | null;
@@ -160,29 +155,30 @@ export interface MultiSet {
   /** Options for the next flight */
   options: TripFlights | null;
 }
-export interface MultiTrip { flights: Flight[]; priceUsd: number | null; url: string }
+export interface MultiTrip { flights: Flight[]; price: number | null; url: string }
 
 export interface BookingLink {
   /** Which flight this is for, when each has its own ticket */
   label: string | null;
   seller: string;
-  priceUsd: number | null;
+  /** The airline sells this itself */
+  airline: boolean;
+  price: number | null;
   url: string | null;
   /** Google's link has to be opened by sending these fields with it */
   fields: [string, string][];
   phone: string | null;
 }
 /** One way to buy the trip: a single link, or one per ticket */
-export interface BookingOption { title: string | null; priceUsd: number | null; links: BookingLink[] }
+export interface BookingOption { title: string | null; price: number | null; links: BookingLink[] }
 export interface Booking { options: BookingOption[]; bags: string[] }
 
 /** The trip on the booking page */
 export interface Checkout {
   kind: "round" | "multi";
   query: Query;
-  rate: number | null;
   flights: Flight[];
-  priceUsd: number | null;
+  price: number | null;
   checkedAt: string | null;
   /** What /api/booking needs, or null if Google gave no way to look up sellers */
   request: Record<string, unknown> | null;

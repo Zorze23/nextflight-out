@@ -1,5 +1,5 @@
 import { daysBetween } from "./time";
-import type { Currency, Flight, MaxStops, Query, ResultSet, Travellers } from "./types";
+import type { Flight, MaxStops, Query, ResultSet, Travellers } from "./types";
 
 export type SortKey =
   | "departure" | "arrival" | "route" | "duration" | "flights" | "company" | "stops" | "carryOn" | "price";
@@ -18,9 +18,10 @@ export function layoverTone(minutes: number | null): LayoverTone | null {
 
 export const stopsOf = (f: Flight) => f.segments.length - 1;
 export const companiesOf = (f: Flight) => [...new Set(f.segments.map((s) => s.airline))];
-export const toCad = (usd: number | null, rate: number | null) =>
-  usd === null || rate === null ? null : Math.round(usd * rate);
+/** Every price on the site. Google is asked for it directly, so nothing is converted here. */
+export const CURRENCY = "CAD";
 export const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
+export const amount = (n: number) => `${money(n)} ${CURRENCY}`;
 export const arrivesDaysLater = (f: Flight) => daysBetween(f.depart.date, f.arrive.date);
 
 export function stopsLabel(f: Flight): string {
@@ -45,7 +46,7 @@ function sortValue(f: Flight, key: SortKey): string | number | null {
     case "stops": return stopsOf(f);
     case "company": return companyLabel(f);
     case "carryOn": return { Yes: 0, "Extra fee": 1, No: 2, "Check airline": null }[f.carryOn];
-    case "price": return f.priceUsd;
+    case "price": return f.price;
   }
 }
 
@@ -73,7 +74,6 @@ export interface Filters {
   companies: string[];
   maxStops: MaxStops;
   budget: number | null;
-  currency: Currency;
 }
 
 export function filtersFromQuery(q: Query): Filters {
@@ -81,13 +81,12 @@ export function filtersFromQuery(q: Query): Filters {
     ...NO_FILTERS,
     maxStops: q.maxStops,
     budget: q.budget,
-    currency: q.currency,
   };
 }
 
 export const NO_FILTERS: Filters = {
   fromCities: [], toCities: [], fromAirports: [], toAirports: [], companies: [],
-  maxStops: null, budget: null, currency: "USD",
+  maxStops: null, budget: null,
 };
 
 /** The city used for filtering. Falls back to the airport code when the city is unknown. */
@@ -95,16 +94,15 @@ export const cityOf = (p: { city: string | null; iata: string }) => p.city ?? p.
 
 const allows = (list: string[], value: string) => list.length === 0 || list.includes(value);
 
-export function filterFlights(flights: Flight[], f: Filters, rate: number | null): Flight[] {
+export function filterFlights(flights: Flight[], f: Filters): Flight[] {
   return flights.filter((x) => {
     if (!allows(f.fromCities, cityOf(x.depart.place)) || !allows(f.toCities, cityOf(x.arrive.place))) return false;
     if (!allows(f.fromAirports, x.depart.place.iata) || !allows(f.toAirports, x.arrive.place.iata)) return false;
     if (f.companies.length && !companiesOf(x).some((c) => f.companies.includes(c))) return false;
     if (f.maxStops !== null && stopsOf(x) > f.maxStops) return false;
     if (f.budget !== null) {
-      const price = f.currency === "USD" ? x.priceUsd : toCad(x.priceUsd, rate);
       // An unknown price is kept and shown as "Check airline", never dropped.
-      if (price !== null && price > f.budget) return false;
+      if (x.price !== null && x.price > f.budget) return false;
     }
     return true;
   });
@@ -148,7 +146,7 @@ export function googleSearchUrl(legs: GoogleLeg[], trip: "round" | "oneway" | "m
     ...num(19, { round: 1, oneway: 2, multi: 3 }[trip]),
   ];
   const tfs = btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  return `https://www.google.com/travel/flights/search?tfs=${tfs}&curr=USD`;
+  return `https://www.google.com/travel/flights/search?tfs=${tfs}&curr=${CURRENCY}`;
 }
 
 export const googleTripUrl = (from: string, to: string, out: string, back: string, who?: Travellers) =>
