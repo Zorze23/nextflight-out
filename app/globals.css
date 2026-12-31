@@ -23,6 +23,12 @@
   button:disabled { cursor: not-allowed; }
   :focus-visible { outline: 3px solid var(--color-link); outline-offset: 2px; }
   input[type="checkbox"], input[type="radio"] { accent-color: var(--color-brand); width: 1.25rem; height: 1.25rem; flex: none; }
+  /* Safari on iPhone gives date boxes a fixed minimum width that overflows the screen. Its own styling has to go for width to work. */
+  input[type="date"] { min-width: 0; max-width: 100%; }
+  @supports (-webkit-touch-callout: none) {
+    input[type="date"] { display: block; -webkit-appearance: none; appearance: none; line-height: 2.25rem; }
+    input[type="date"]::-webkit-date-and-time-value { margin: 0; min-height: 2.25rem; text-align: left; }
+  }
   input[type="range"] { accent-color: var(--color-brand); }
   a { text-underline-offset: 3px; }
 }
