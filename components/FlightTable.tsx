@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { arrivesDaysLater, companyLabel, stopsLabel, type Sort, type SortKey } from "@/lib/flights";
 import { formatDate, formatMinutes, formatTime } from "@/lib/time";
+import { travellersOf } from "@/lib/travellers";
 import type { Flight, Query, Stop } from "@/lib/types";
 import { bagNote, BookingLinks, LayoverTag, Price } from "./FlightParts";
 
@@ -56,7 +57,7 @@ export function PhoneTable({ flights, rate, query, sort, onSort, picked, onPick,
                   <span><b className="block text-lg leading-tight whitespace-nowrap">{formatTime(f.depart.time)}</b><span className="text-sm text-soft">{formatDate(f.depart.date)}</span></span>
                   <span><b className="block text-lg leading-tight whitespace-nowrap">{formatTime(f.arrive.time)}</b>
                     <span className="text-sm text-soft">{later ? formatDate(f.arrive.date) : "Same day"}</span></span>
-                  <span><Price flight={f} rate={rate} /></span>
+                  <span><Price flight={f} rate={rate} travellers={travellersOf(query)} /></span>
                   <span className="text-sm font-bold whitespace-nowrap">{f.depart.place.iata} → {f.arrive.place.iata}</span>
                   <span className="pr-2 text-sm">{companyLabel(f)}</span>
                   <span className="space-y-1 text-sm">
@@ -76,7 +77,7 @@ export function PhoneTable({ flights, rate, query, sort, onSort, picked, onPick,
                     <dt>Carry-on</dt><dd>{f.carryOn}</dd>
                     <dt>Checked bag</dt><dd>{f.checkedBag}</dd>
                   </dl>
-                  <BookingLinks flight={f} />
+                  <BookingLinks flight={f} query={query} />
                 </div>
               )}
             </li>
@@ -130,8 +131,8 @@ export function WideTable({ flights, rate, query, sort, onSort, picked, onPick, 
                 <td className="px-3 py-3 font-semibold">{companyLabel(f)}</td>
                 <td className="px-3 py-3">{f.layovers.length ? <span className="flex flex-col items-start gap-1">{f.layovers.map((l, i) => <LayoverTag key={i} layover={l} />)}</span> : "Nonstop"}</td>
                 <td className="px-3 py-3">{f.carryOn}{note && <span className="mt-1 block font-semibold">{note}</span>}</td>
-                <td className="px-3 py-3"><Price flight={f} rate={rate} /></td>
-                <td className="px-3 py-1"><BookingLinks flight={f} /></td>
+                <td className="px-3 py-3"><Price flight={f} rate={rate} travellers={travellersOf(query)} /></td>
+                <td className="px-3 py-1"><BookingLinks flight={f} query={query} /></td>
               </tr>
           );
         })}

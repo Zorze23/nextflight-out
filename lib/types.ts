@@ -42,6 +42,15 @@ export interface Flight {
 export type Currency = "USD" | "CAD";
 export type MaxStops = 0 | 1 | null;
 
+export interface Travellers {
+  adults: number;
+  children: number;
+  /** Babies with their own seat */
+  seatInfants: number;
+  /** Babies held by an adult */
+  lapInfants: number;
+}
+
 export interface Stay { min: number; max: number }
 
 export interface Query {
@@ -60,7 +69,8 @@ export interface Query {
   path: string[];
   /** Multi-city: days between flights at each stop, so one fewer than there are flights */
   stays: Stay[];
-  /** null means any price */
+  travellers: Travellers;
+  /** For everyone together. null means any price. */
   budget: number | null;
   currency: Currency;
   carryOn: boolean;
@@ -104,6 +114,8 @@ export interface CalendarRequest {
   days: number | null;
   /** One-way prices for every day from start to end. Then `days` is null. */
   oneWay?: boolean;
+  /** Left out for one adult */
+  travellers?: Travellers;
 }
 export interface DatePrice { out: string; back: string; priceUsd: number }
 export interface CalendarResult {

@@ -1,5 +1,5 @@
 import { companyLabel, layoverTone, toCad } from "./flights";
-import { footer, INCLUDED, type ExportInfo, type SheetLine } from "./export";
+import { footer, INCLUDED, priceHeading, type ExportInfo, type SheetLine } from "./export";
 import { formatMinutes } from "./time";
 import type { Stop } from "./types";
 
@@ -28,7 +28,7 @@ export async function buildWorkbook(lines: SheetLine[], info: ExportInfo): Promi
     ["Arrival date", 16, "ddd mmm d yyyy"], ["Arrival time", 13, "h:mm AM/PM"],
     ["Arrival country", 16], ["Arrival province/state", 22], ["Arrival airport", 16],
     ["Total trip time", 15], ["Number of flights", 17], ["Companies and flight numbers", 32],
-    ["Layovers", 26], ["Carry-on", 14], [round ? "Trip price (USD)" : "Price (USD)", round ? 22 : 13, '"$"#,##0'], ["Approx. CAD", 13, '"$"#,##0'],
+    ["Layovers", 26], ["Carry-on", 14], [priceHeading(info, round), round ? 34 : info.travellers ? 28 : 13, '"$"#,##0'], ["Approx. CAD", 13, '"$"#,##0'],
     ["Booking link", 24],
   ];
   sheet.columns = columns.map(([header, width, numFmt]) => ({ header, width, style: numFmt ? { numFmt } : {} }));

@@ -26,8 +26,8 @@ function Group({ title, options, value, onChange }: {
   );
 }
 
-export function FilterPanel({ flights, filters: f, onChange, rate }: {
-  flights: Flight[]; filters: Filters; onChange: (f: Filters) => void; rate: number | null;
+export function FilterPanel({ flights, filters: f, onChange, rate, seats }: {
+  flights: Flight[]; filters: Filters; onChange: (f: Filters) => void; rate: number | null; seats: number;
 }) {
   const set = (part: Partial<Filters>) => onChange({ ...f, ...part });
   const list = (side: "depart" | "arrive", get: (p: Place) => string) => unique(flights.map((x) => get(x[side].place)));
@@ -40,7 +40,7 @@ export function FilterPanel({ flights, filters: f, onChange, rate }: {
       <Group title="Company" options={unique(flights.flatMap(companiesOf))} value={f.companies} onChange={(companies) => set({ companies })} />
       <StopsChoice value={f.maxStops} onChange={(maxStops) => set({ maxStops })} />
       <div>
-        <BudgetSlider budget={f.budget} currency={f.currency} cadAvailable={rate !== null} onChange={(budget, currency) => set({ budget, currency })} />
+        <BudgetSlider seats={seats} budget={f.budget} currency={f.currency} cadAvailable={rate !== null} onChange={(budget, currency) => set({ budget, currency })} />
         {rate === null && f.currency === "CAD" && f.budget !== null && <p className="text-sm">The CAD rate isn&apos;t available, so this budget isn&apos;t applied. Switch to USD to use it.</p>}
       </div>
     </div>

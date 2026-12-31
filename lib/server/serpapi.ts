@@ -2,7 +2,8 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { googleFlightsUrl } from "@/lib/flights";
 import { isDate } from "@/lib/time";
-import type { Booking, BookingLink, BookingOption, CalendarRequest, CalendarResult, DatePrice, DayResult, Flight, MultiLeg, Quota, TripFlights } from "@/lib/types";
+import { isGroup, ONE_ADULT, travellersOf } from "@/lib/travellers";
+import type { Booking, BookingLink, BookingOption, CalendarRequest, CalendarResult, DatePrice, DayResult, Flight, MultiLeg, Quota, Travellers, TripFlights } from "@/lib/types";
 import { cacheGet, cacheSet } from "./cache";
 import { normalize, type RawItinerary } from "./normalize";
 import { placeFor } from "./places";
@@ -42,8 +43,14 @@ async function call(path: string, params: Record<string, string>) {
 
 interface Saved { flights: Flight[]; checkedAt: string; googleUrl: string }
 
-const dayKey = (from: string[], to: string[], date: string) =>
-  `day:v1:${[...from].sort().join(",")}>${[...to].sort().join(",")}:${date}`;
+const people = (t: Travellers) => ({
+  adults: String(t.adults), children: String(t.children), infants_in_seat: String(t.seatInfants), infants_on_lap: String(t.lapInfants),
+});
+/** Goes at the end of every saved copy's name, so a price for one person is never shown to a group */
+const groupKey = (t: Travellers) => (isGroup(t) ? `:p${t.adults}-${t.children}-${t.seatInfants}-${t.lapInfants}` : "");
+
+const dayKey = (from: string[], to: string[], date: string, who: Travellers) =>
+  `day:v1:${[...from].sort().join(",")}>${[...to].sort().join(",")}:${date}${groupKey(who)}`;
 const isFresh = (s: { checkedAt: string }) => Date.now() - Date.parse(s.checkedAt) < FRESH_MS;
 
 function readFlights(body: { best_flights?: RawItinerary[]; other_flights?: RawItinerary[] }): Flight[] {
@@ -75,7 +82,7 @@ async function reuse<T extends object>(key: string, search: () => Promise<T>) {
   }
 }
 
-const calendarKey = (r: CalendarRequest) => `cal:v1:${r.from}>${r.to}:${r.start}:${r.end}:${r.oneWay ? "oneway" : r.days ?? "any"}`;
+const calendarKey = (r: CalendarRequest) => `cal:v1:${r.from}>${r.to}:${r.start}:${r.end}:${r.oneWay ? "oneway" : r.days ?? "any"}${groupKey(travellersOf(r))}`;
 
 export async function countCalendars(requests: CalendarRequest[]): Promise<number> {
   const saved = await Promise.all(requests.map((r) => cacheGet<{ checkedAt: string }>(calendarKey(r))));
@@ -89,7 +96,7 @@ export async function searchCalendar(request: CalendarRequest): Promise<Calendar
       engine: "google_flights_calendar", type: request.oneWay ? "2" : "1", departure_id: request.from, arrival_id: request.to,
       date_range_start: request.start, date_range_end: request.end,
       ...(request.oneWay ? {} : request.days === null ? { fixed_outbound_date: "true" } : { round_trip_days: String(request.days) }),
-      currency: "USD", hl: "en", gl: "us", no_cache: "true",
+      ...people(travellersOf(request)), currency: "USD", hl: "en", gl: "us", no_cache: "true",
     });
     const prices: DatePrice[] = (Array.isArray(body.prices) ? body.prices : []).flatMap(
       (p: { outbound_date?: unknown; return_date?: unknown; price?: unknown }) =>
@@ -102,12 +109,12 @@ export async function searchCalendar(request: CalendarRequest): Promise<Calendar
 }
 
 /** The flights going, or, with the chosen flight's token, the flights back. Uses one search. */
-export async function searchTrip(from: string, to: string, out: string, back: string, token: string | null): Promise<TripFlights> {
+export async function searchTrip(from: string, to: string, out: string, back: string, token: string | null, who: Travellers = ONE_ADULT): Promise<TripFlights> {
   const id = token ? createHash("sha256").update(token).digest("hex") : "going";
-  const r = await reuse(`trip:v1:${from}>${to}:${out}:${back}:${id}`, async () => ({
+  const r = await reuse(`trip:v1:${from}>${to}:${out}:${back}:${id}${groupKey(who)}`, async () => ({
     flights: readFlights(await call("/search.json", {
       engine: "google_flights", type: "1", departure_id: from, arrival_id: to, outbound_date: out, return_date: back,
-      currency: "USD", hl: "en", gl: "us", show_hidden: "true", deep_search: "true", no_cache: "true",
+      ...people(who), currency: "USD", hl: "en", gl: "us", show_hidden: "true", deep_search: "true", no_cache: "true",
       ...(token ? { departure_token: token } : {}),
     })),
   }));
@@ -115,20 +122,20 @@ export async function searchTrip(from: string, to: string, out: string, back: st
 }
 
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
-const multiKey = (legs: MultiLeg[], token: string | null) => `multi:v1:${hash(JSON.stringify([legs.map((l) => [l.from, l.to, l.date]), token]))}`;
+const multiKey = (legs: MultiLeg[], token: string | null, who: Travellers) => `multi:v1:${hash(JSON.stringify([legs.map((l) => [l.from, l.to, l.date]), token]))}${groupKey(who)}`;
 const multiJson = (legs: MultiLeg[]) => JSON.stringify(legs.map((l) => ({ departure_id: l.from, arrival_id: l.to, date: l.date })));
 
-export async function countMulti(legs: MultiLeg[]): Promise<number> {
-  const saved = await cacheGet<{ checkedAt: string }>(multiKey(legs, null));
+export async function countMulti(legs: MultiLeg[], who: Travellers = ONE_ADULT): Promise<number> {
+  const saved = await cacheGet<{ checkedAt: string }>(multiKey(legs, null, who));
   return saved && isFresh(saved) ? 0 : 1;
 }
 
 /** Options for one flight of a multi-city trip. The token of the flight before it moves on to the next. Uses one search. */
-export async function searchMulti(legs: MultiLeg[], token: string | null): Promise<TripFlights> {
-  const r = await reuse(multiKey(legs, token), async () => {
+export async function searchMulti(legs: MultiLeg[], token: string | null, who: Travellers = ONE_ADULT): Promise<TripFlights> {
+  const r = await reuse(multiKey(legs, token, who), async () => {
     const body = await call("/search.json", {
       engine: "google_flights", type: "3", multi_city_json: multiJson(legs),
-      currency: "USD", hl: "en", gl: "us", show_hidden: "true", deep_search: "true", no_cache: "true",
+      ...people(who), currency: "USD", hl: "en", gl: "us", show_hidden: "true", deep_search: "true", no_cache: "true",
       ...(token ? { departure_token: token } : {}),
     });
     const url = body.search_metadata?.google_flights_url;
@@ -140,14 +147,14 @@ export async function searchMulti(legs: MultiLeg[], token: string | null): Promi
   };
 }
 
-export async function countNeeded(from: string[], to: string[], dates: string[]): Promise<number> {
-  const saved = await Promise.all(dates.map((d) => cacheGet<Saved>(dayKey(from, to, d))));
+export async function countNeeded(from: string[], to: string[], dates: string[], who: Travellers = ONE_ADULT): Promise<number> {
+  const saved = await Promise.all(dates.map((d) => cacheGet<Saved>(dayKey(from, to, d, who))));
   return saved.filter((s) => !s || !isFresh(s)).length;
 }
 
-export async function searchDay(from: string[], to: string[], date: string): Promise<DayResult> {
-  const key = dayKey(from, to, date);
-  const fallbackUrl = googleFlightsUrl(from, to, date);
+export async function searchDay(from: string[], to: string[], date: string, who: Travellers = ONE_ADULT): Promise<DayResult> {
+  const key = dayKey(from, to, date, who);
+  const fallbackUrl = googleFlightsUrl(from, to, date, who);
   const saved = await cacheGet<Saved>(key);
   if (saved && isFresh(saved)) return { date, state: "saved", message: null, ...saved };
 
@@ -155,7 +162,7 @@ export async function searchDay(from: string[], to: string[], date: string): Pro
     const body = await call("/search.json", {
       engine: "google_flights", type: "2",
       departure_id: [...from].sort().join(","), arrival_id: [...to].sort().join(","),
-      outbound_date: date, currency: "USD", hl: "en", gl: "us",
+      outbound_date: date, ...people(who), currency: "USD", hl: "en", gl: "us",
       // Ask for everything Google would show, and never an older SerpApi copy.
       show_hidden: "true", deep_search: "true", no_cache: "true",
     });
@@ -217,8 +224,8 @@ export function readOption(o: { together?: RawTicket; departing?: RawTicket; ret
   return { title, priceUsd: whole?.priceUsd ?? sum, links: parts };
 }
 
-export async function findBooking(token: string, route: MultiLeg & { back: string | null } | MultiLeg[]): Promise<Booking> {
-  const key = `book:v2:${createHash("sha256").update(token).digest("hex")}`;
+export async function findBooking(token: string, route: MultiLeg & { back: string | null } | MultiLeg[], who: Travellers = ONE_ADULT): Promise<Booking> {
+  const key = `book:v2:${createHash("sha256").update(token).digest("hex")}${groupKey(who)}`;
   const saved = await cacheGet<Booking>(key);
   if (saved) return saved;
   const body = await call("/search.json", {
@@ -227,7 +234,7 @@ export async function findBooking(token: string, route: MultiLeg & { back: strin
       type: route.back ? "1" : "2", departure_id: route.from, arrival_id: route.to, outbound_date: route.date,
       ...(route.back ? { return_date: route.back } : {}),
     }),
-    currency: "USD", hl: "en", gl: "us", booking_token: token,
+    ...people(who), currency: "USD", hl: "en", gl: "us", booking_token: token,
   });
   const options = (Array.isArray(body.booking_options) ? body.booking_options : []).map(readOption).filter((o: BookingOption | null) => o !== null);
   const bags = body.baggage_prices ?? {};

@@ -1,7 +1,8 @@
 import "server-only";
 import { MAX_AIRPORTS } from "@/lib/airports";
 import { addDays, daysBetween, isDate } from "@/lib/time";
-import type { CalendarRequest, MultiLeg } from "@/lib/types";
+import { isGroup, ONE_ADULT, travellersProblem } from "@/lib/travellers";
+import type { CalendarRequest, MultiLeg, Travellers } from "@/lib/types";
 import { isAirport } from "./places";
 
 export const readJson = async (r: Request): Promise<Record<string, unknown>> => {
@@ -24,6 +25,17 @@ export function searchableDate(v: unknown): v is string {
 /** SerpApi tokens are long, but not endless */
 export const isToken = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= 8000;
 
+/** One adult when nothing is sent. Null when the group breaks a rule. */
+export function travellerList(v: unknown): Travellers | null {
+  if (v === undefined || v === null) return ONE_ADULT;
+  const { adults, children, seatInfants, lapInfants } = v as Record<string, unknown>;
+  const all = [adults, children, seatInfants, lapInfants];
+  if (!all.every((n) => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= 9)) return null;
+  const t = { adults, children, seatInfants, lapInfants } as Travellers;
+  return travellersProblem(t) ? null : t;
+}
+export const BAD_GROUP = "Check the number of travellers.";
+
 export function calendarRequest(v: unknown): CalendarRequest | null {
   const r = (v ?? {}) as Record<string, unknown>;
   const { from, to, start, end, days, oneWay } = r;
@@ -32,7 +44,9 @@ export function calendarRequest(v: unknown): CalendarRequest | null {
   if (span < (days === null ? 1 : 0) || span > 100) return null;
   if (days !== null && !(Number.isInteger(days) && (days as number) >= 1 && (days as number) <= 90)) return null;
   if (oneWay !== undefined && (oneWay !== true || days !== null)) return null;
-  return { from, to, start, end, days: days as number | null, ...(oneWay ? { oneWay } : {}) };
+  const travellers = travellerList(r.travellers);
+  if (!travellers) return null;
+  return { from, to, start, end, days: days as number | null, ...(oneWay ? { oneWay } : {}), ...(isGroup(travellers) ? { travellers } : {}) };
 }
 
 /** 2 to 5 flights, each leaving on or after the day of the one before */

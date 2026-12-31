@@ -11,6 +11,7 @@ import { legsFor, rankDates, windows, type DateSet } from "@/lib/multi";
 import { refreshQuota } from "@/lib/quota";
 import { updateMulti, useMulti } from "@/lib/store";
 import { formatCheckedAt, formatDate } from "@/lib/time";
+import { eachPrice, isGroup, travellersLabel, travellersOf } from "@/lib/travellers";
 import type { Flight, MultiSet, MultiTrip } from "@/lib/types";
 import { ExportBar } from "./ExportBar";
 import { FlightSummary, LegList } from "./LegList";
@@ -34,6 +35,7 @@ export function Multi() {
 
 function Loaded({ trip }: { trip: MultiSet }) {
   const { query: q, rate, calendars, dates, chosen, options } = trip;
+  const who = travellersOf(q);
   const update = (part: Partial<MultiSet>) => updateMulti(q, part);
   const [busy, setBusy] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -47,7 +49,7 @@ function Loaded({ trip }: { trip: MultiSet }) {
   const legs = dates ? legsFor(q, dates) : [];
   const step = chosen.length;
   const isLast = step === legs.length - 1;
-  const url = googleSearchUrl(legs.map((l) => ({ from: [l.from], to: [l.to], date: l.date })), "multi");
+  const url = googleSearchUrl(legs.map((l) => ({ from: [l.from], to: [l.to], date: l.date })), "multi", who);
   const checks = (dates ? [options] : calendars).map((x) => x?.checkedAt).filter((t) => !!t).sort();
 
   async function run(work: () => Promise<Partial<MultiSet>>) {
@@ -57,7 +59,7 @@ function Loaded({ trip }: { trip: MultiSet }) {
     void refreshQuota();
   }
   const load = (forDates: string[], before: Flight[]) =>
-    run(async () => ({ options: await fetchMulti(legsFor(q, forDates), before.at(-1)?.departureToken ?? null) }));
+    run(async () => ({ options: await fetchMulti(legsFor(q, forDates), before.at(-1)?.departureToken ?? null, who) }));
 
   function go(part: { dates: string[]; chosen: Flight[] }) {
     setPicked(new Set());
@@ -71,6 +73,7 @@ function Loaded({ trip }: { trip: MultiSet }) {
       <div className="px-4 pt-5 pb-3">
         <h1 className="text-xl leading-snug font-extrabold">{q.path.join(" → ")}</h1>
         <p>Multi-city, {q.path.length - 1} flights{dates && `, ${formatDate(dates[0])} to ${formatDate(dates.at(-1)!)}`}</p>
+        {isGroup(who) && <p>{travellersLabel(who)}. Prices are for everyone together.</p>}
         <p className="text-sm text-soft">{checks[0] ? `Prices checked at ${formatCheckedAt(checks[0])}.` : ""}{rate === null && " The CAD rate isn't available right now."}</p>
         <SearchesLeft className="mt-1 text-sm" />
       </div>
@@ -99,11 +102,11 @@ function Loaded({ trip }: { trip: MultiSet }) {
             {(flights) => {
               const whole = (f: Flight): MultiTrip => ({ flights: [...chosen, f], priceUsd: f.priceUsd, url });
               const ticked = flights.filter((f) => picked.has(f.id)).map(whole);
-              const info = { rate, checkedAt: options?.checkedAt ?? null, sample: false };
+              const info = { rate, checkedAt: options?.checkedAt ?? null, sample: false, travellers: who };
               const book = (f: Flight) => {
                 startCheckout({
                   kind: "multi", query: q, rate, flights: [...chosen, f], priceUsd: f.priceUsd, checkedAt: info.checkedAt,
-                  request: f.bookingToken ? { token: f.bookingToken, legs } : null,
+                  request: f.bookingToken ? { token: f.bookingToken, legs, travellers: who } : null,
                 });
                 router.push("/book");
               };
@@ -167,7 +170,7 @@ function DateStep({ trip, busy, run, onPick }: {
                       <li key={i}><b>{formatDate(d)}</b> {q.path[i]} → {q.path[i + 1]} <span className="text-soft">{money(s.prices[i])}</span></li>
                     ))}
                   </ul>
-                  <p className="flex-none text-right"><b className="block text-lg leading-tight">{money(s.total)}</b><span className="text-sm text-soft">{price(s) ?? "USD"}</span></p>
+                  <p className="flex-none text-right"><b className="block text-lg leading-tight">{money(s.total)}</b><span className="text-sm text-soft">{price(s) ?? "USD"}</span>{eachPrice(s.total, travellersOf(q)) && <span className="block text-sm">{eachPrice(s.total, travellersOf(q))}</span>}</p>
                 </div>
                 <button type="button" className="btn w-full text-sm" disabled={busy} onClick={() => onPick(s.dates)}>See flights (1 search)</button>
               </li>

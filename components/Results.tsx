@@ -11,6 +11,7 @@ import {
 import { refreshQuota } from "@/lib/quota";
 import { setResults, useResults } from "@/lib/store";
 import { formatAge, formatCheckedAt, formatDate } from "@/lib/time";
+import { isGroup, seatsOf, totalOf, travellersLabel, travellersOf } from "@/lib/travellers";
 import type { ResultSet } from "@/lib/types";
 import { ExportBar } from "./ExportBar";
 import { FilterPanel } from "./FilterPanel";
@@ -33,6 +34,7 @@ export function Results() {
 
 function Loaded({ results }: { results: ResultSet }) {
   const { query, rate, sample } = results;
+  const who = travellersOf(query);
   const [sort, setSort] = useState<Sort>({ key: "departure", desc: false });
   const [filters, setFilters] = useState<Filters>(() => filtersFromQuery(query));
   const [showFilters, setShowFilters] = useState(false);
@@ -62,14 +64,14 @@ function Loaded({ results }: { results: ResultSet }) {
 
   async function retry(date: string) {
     setRetrying(date);
-    const day = await fetchDay(query.from, query.to, date);
+    const day = await fetchDay(query.from, query.to, date, who);
     setResults({ ...results, days: results.days.map((d) => (d.date === date ? day : d)) });
     setRetrying(null);
     void refreshQuota();
   }
 
   const sending = chosen.length ? chosen : shown;
-  const info = { rate, checkedAt, sample };
+  const info = { rate, checkedAt, sample, travellers: who };
   const table = { flights: shown, rate, query, sort, onSort, picked, onPick, onPickAll, allPicked };
 
   return (
@@ -77,8 +79,9 @@ function Loaded({ results }: { results: ResultSet }) {
       <div className="px-4 pt-5 pb-3">
         <h1 className="text-xl leading-snug font-extrabold">{query.from.join(", ")} → {query.to.join(", ")}</h1>
         <p>{query.departFrom === query.departTo ? formatDate(query.departFrom) : `${formatDate(query.departFrom)} to ${formatDate(query.departTo)}`}</p>
+        {isGroup(who) && <p>{travellersLabel(who)}. Prices are for everyone together.</p>}
         <p className="text-sm text-soft">
-          {sample ? "Sample flights, not live prices." : checkedAt ? `Prices checked at ${formatCheckedAt(checkedAt)}.` : "No prices yet."}
+          {sample ? "Sample flights for 1 adult, not live prices." : checkedAt ? `Prices checked at ${formatCheckedAt(checkedAt)}.` : "No prices yet."}
           {!sample && rate === null && " The CAD rate isn't available right now."}
         </p>
         {!sample && <SearchesLeft className="mt-1 text-sm" />}
@@ -102,7 +105,7 @@ function Loaded({ results }: { results: ResultSet }) {
           {showFilters ? "Hide filters" : `Filters${active ? ` (${active})` : ""}`}
         </button>
       </div>
-      {showFilters && <FilterPanel flights={all} filters={filters} onChange={setFilters} rate={rate} />}
+      {showFilters && <FilterPanel flights={all} filters={filters} onChange={setFilters} rate={rate} seats={seatsOf(who)} />}
 
       {shown.length > 0 ? (
         <>
@@ -116,13 +119,13 @@ function Loaded({ results }: { results: ResultSet }) {
               <p>No flights match your filters.</p>
               <button type="button" className="btn" onClick={() => setFilters({ ...NO_FILTERS, currency: filters.currency })}>Clear filters</button>
             </>
-          ) : troubled.length < results.days.length && <p>No flights came back for these airports and dates. Try nearby airports or another day.</p>}
+          ) : troubled.length < results.days.length && <p>No flights came back for these airports and dates. Try nearby airports or another day{isGroup(who) && `, or fewer travellers. There may not be ${totalOf(who)} seats left together`}.</p>}
           <p><Link href="/" className="font-bold text-link underline">Change the search</Link></p>
         </div>
       )}
 
       {all.length > 0 && (
-        <ExportBar count={sending.length} noun="flight" whatsapp={() => whatsappText(sending, info)} plain={() => plainText(sending, info)} lines={() => flightLines(sending)} picked={chosen.length} hidden={chosen.filter((f) => !shownIds.has(f.id)).length}
+        <ExportBar count={sending.length} noun="flight" whatsapp={() => whatsappText(sending, info)} plain={() => plainText(sending, info)} lines={() => flightLines(sending, who)} picked={chosen.length} hidden={chosen.filter((f) => !shownIds.has(f.id)).length}
           info={info} onClear={() => setPicked(new Set())} />
       )}
     </div>

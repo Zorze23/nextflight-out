@@ -1,13 +1,15 @@
 import { findBooking, hasKey, publicMessage } from "@/lib/server/serpapi";
 import { isAirport } from "@/lib/server/places";
-import { bad, isToken, multiLegs, readJson, searchableDate } from "@/lib/server/validate";
+import { bad, BAD_GROUP, isToken, multiLegs, readJson, searchableDate, travellerList } from "@/lib/server/validate";
 
 export const maxDuration = 60;
 
 export async function POST(request: Request) {
-  const { token, from, to, date, back = null, legs: raw } = await readJson(request);
+  const { token, from, to, date, back = null, legs: raw, travellers } = await readJson(request);
   const again = "Search again to get a booking link.";
   if (!isToken(token)) return bad(again);
+  const who = travellerList(travellers);
+  if (!who) return bad(BAD_GROUP);
   let route: Parameters<typeof findBooking>[1];
   if (raw) {
     const legs = multiLegs(raw);
@@ -19,7 +21,7 @@ export async function POST(request: Request) {
   }
   if (!hasKey()) return bad("Live prices aren't set up yet.", 503);
   try {
-    return Response.json(await findBooking(token, route));
+    return Response.json(await findBooking(token, route, who));
   } catch (e) {
     return bad(publicMessage(e), 502);
   }

@@ -1,4 +1,5 @@
 import { addDays, dateRange } from "./time";
+import { groupOnly } from "./travellers";
 import type { CalendarRequest, CalendarResult, MultiLeg, Query } from "./types";
 
 export const MAX_STOPS = 4;
@@ -28,7 +29,7 @@ export function planMulti(q: Query): CalendarRequest[] {
     from: q.path[i], to: q.path[i + 1], start,
     // Always ask for at least two days, since a range of one may not be accepted.
     end: end > start ? end : addDays(start, 1),
-    days: null, oneWay: true,
+    days: null, oneWay: true, ...groupOnly(q),
   }));
 }
 

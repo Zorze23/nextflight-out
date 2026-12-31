@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { arrivesDaysLater, companyLabel, sortFlights, stopsLabel, stopsOf, toCad, type SortKey } from "@/lib/flights";
 import { formatDate, formatMinutes, formatTime } from "@/lib/time";
+import { isGroup, totalOf, travellersOf } from "@/lib/travellers";
 import type { Flight, Query } from "@/lib/types";
 import { bagNote, LayoverTag, Price } from "./FlightParts";
 
@@ -23,7 +24,7 @@ export function FlightSummary({ flight: f, rate, query, hidePrice = false }: {
         <span className="mt-1 flex flex-wrap items-center gap-1.5 text-sm">{stopsLabel(f)}{f.layovers.map((l, i) => <LayoverTag key={i} layover={l} />)}</span>
         {note && <span className="block text-sm font-semibold">{note}</span>}
       </div>
-      {!hidePrice && <div className="flex-none text-right"><Price flight={f} rate={rate} /></div>}
+      {!hidePrice && <div className="flex-none text-right"><Price flight={f} rate={rate} travellers={travellersOf(query)} /></div>}
     </div>
   );
 }
@@ -60,7 +61,7 @@ export function LegList({ flights, query, rate, children }: {
           <li key={f.id} className="space-y-2 border-b border-line px-4 py-3"><FlightSummary flight={f} rate={rate} query={query} />{children(f)}</li>
         ))}
       </ul>
-      {!shown.length && !flights.length && <p className="p-4">No flights came back for these dates. Try another price in the grid.</p>}
+      {!shown.length && !flights.length && <p className="p-4">No flights came back for these dates. Try another price{isGroup(travellersOf(query)) && `, or fewer travellers. There may not be ${totalOf(travellersOf(query))} seats left together`}.</p>}
     </div>
   );
 }

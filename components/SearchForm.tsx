@@ -10,12 +10,14 @@ import { SAMPLE_RESULT } from "@/lib/sample";
 import { loadQuery, saveQuery, setMulti, setResults, setTrips } from "@/lib/store";
 import { addDays, dateRange, formatDate, today } from "@/lib/time";
 import { MAX_ROUTES, MAX_STAY_SPAN, maxDepartureDays, planCalendar, routesOf } from "@/lib/trips";
+import { ONE_ADULT, scaleBudget, seatsOf, travellersProblem } from "@/lib/travellers";
 import type { Query, Quota } from "@/lib/types";
 import { AirportPicker } from "./AirportPicker";
 import { BudgetSlider } from "./BudgetSlider";
 import { MultiFields } from "./MultiFields";
 import { ReturnFields } from "./ReturnFields";
 import { StopsChoice } from "./StopsChoice";
+import { TravellersPicker } from "./TravellersPicker";
 
 /** True on GitHub Pages, where live search is not possible */
 const NO_SERVER = process.env.NEXT_PUBLIC_NO_SERVER === "1";
@@ -28,9 +30,10 @@ function startQuery(): Query {
     from: [], to: [], departFrom: now, departTo: now,
     trip: "oneway", stay: "length", minDays: 6, maxDays: 8, returnFrom: addDays(now, 7), returnTo: addDays(now, 7),
     path: ["", "", "", ""], stays: [{ min: 3, max: 4 }, { min: 3, max: 4 }],
-    budget: null, currency: "USD", carryOn: false, checkedBag: false, maxStops: null,
+    travellers: ONE_ADULT, budget: null, currency: "USD", carryOn: false, checkedBag: false, maxStops: null,
   };
   const last = { ...blank, ...loadQuery() };
+  if (travellersProblem(last.travellers)) last.travellers = ONE_ADULT;
   // Bring back last time's choices, but not dates that have passed.
   if (last.departFrom < now) return { ...last, departFrom: now, departTo: now, returnFrom: blank.returnFrom, returnTo: blank.returnTo };
   return NO_SERVER ? { ...last, trip: "oneway" } : last;
@@ -77,7 +80,7 @@ export function SearchForm() {
   const uses = fixed ? 1 : round || multi ? plan.length : dates.length;
   // Searches after this one, if they pick every flight and open the booking page
   const later = round ? 3 : fixed ? fixed.length : multi ? q.path.length : 0;
-  const key = problem ? "" : JSON.stringify(fixed ? { legs: legsFor(q, fixed) } : round || multi ? { calendars: plan } : { from: q.from, to: q.to, dates });
+  const key = problem ? "" : JSON.stringify(fixed ? { legs: legsFor(q, fixed), travellers: q.travellers } : round || multi ? { calendars: plan } : { from: q.from, to: q.to, dates, travellers: q.travellers });
   useEffect(() => {
     if (!key) return;
     let current = true;
@@ -107,7 +110,7 @@ export function SearchForm() {
     saveQuery(q);
     setProgress({ done: 0, total: uses });
     if (fixed) {
-      const [rate, options] = await Promise.all([fetchRate(), fetchMulti(legsFor(q, fixed), null)]);
+      const [rate, options] = await Promise.all([fetchRate(), fetchMulti(legsFor(q, fixed), null, q.travellers)]);
       setMulti({ query: q, rate, calendars: [], dates: fixed, chosen: [], options });
       router.push("/multi");
       return;
@@ -133,7 +136,7 @@ export function SearchForm() {
     const [rate, ...days] = await Promise.all([
       fetchRate(),
       ...dates.map(async (d) => {
-        const day = await fetchDay(q.from, q.to, d);
+        const day = await fetchDay(q.from, q.to, d, q.travellers);
         setProgress((p) => p && { ...p, done: p.done + 1 });
         return day;
       }),
@@ -217,7 +220,9 @@ export function SearchForm() {
 
       {round && <ReturnFields query={q} set={set} />}
 
-      <BudgetSlider budget={q.budget} currency={q.currency} onChange={(budget, currency) => set({ budget, currency })} />
+      <TravellersPicker value={q.travellers} onChange={(travellers) => set({ travellers, budget: scaleBudget(q.budget, q.travellers, travellers) })} />
+
+      <BudgetSlider seats={seatsOf(q.travellers)} budget={q.budget} currency={q.currency} onChange={(budget, currency) => set({ budget, currency })} />
       <StopsChoice label={multi || round ? "Maximum stops per flight" : undefined} value={q.maxStops} onChange={(maxStops) => set({ maxStops })} />
 
       <fieldset>
@@ -246,7 +251,7 @@ export function SearchForm() {
         ) : !problem && (
           <div className="flex flex-col items-center">
             {dates.map((d) => (
-              <a key={d} href={googleFlightsUrl(q.from, q.to, d)} target="_blank" rel="noreferrer"
+              <a key={d} href={googleFlightsUrl(q.from, q.to, d, q.travellers)} target="_blank" rel="noreferrer"
                 className="inline-flex min-h-11 items-center font-bold text-link underline">See {formatDate(d)} live in Google Flights</a>
             ))}
           </div>

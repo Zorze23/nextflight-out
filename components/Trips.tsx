@@ -11,6 +11,7 @@ import { refreshQuota } from "@/lib/quota";
 import { updateTrips, useTrips } from "@/lib/store";
 import { formatAge, formatCheckedAt, formatDate } from "@/lib/time";
 import { buildGrid, routesOf } from "@/lib/trips";
+import { eachPrice, isGroup, travellersLabel, travellersOf } from "@/lib/travellers";
 import type { Currency, Flight, Trip, TripCell, TripFlights, TripSet } from "@/lib/types";
 import { ExportBar } from "./ExportBar";
 import { FlightSummary, LegList } from "./LegList";
@@ -36,6 +37,7 @@ export function Trips() {
 
 function Loaded({ trips }: { trips: TripSet }) {
   const { query: q, rate, calendars, cell, going, chosen, back } = trips;
+  const who = travellersOf(q);
   const update = (part: Partial<TripSet>) => updateTrips(q, part);
   const [busy, setBusy] = useState<string | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -53,8 +55,8 @@ function Loaded({ trips }: { trips: TripSet }) {
     void refreshQuota();
   }
 
-  const loadGoing = (c: TripCell) => run("going", async () => ({ going: await fetchTrip(c.from, c.to, c.out, c.back, null) }));
-  const loadBack = (c: TripCell, f: Flight) => run("back", async () => ({ back: await fetchTrip(c.from, c.to, c.out, c.back, f.departureToken ?? null) }));
+  const loadGoing = (c: TripCell) => run("going", async () => ({ going: await fetchTrip(c.from, c.to, c.out, c.back, null, who) }));
+  const loadBack = (c: TripCell, f: Flight) => run("back", async () => ({ back: await fetchTrip(c.from, c.to, c.out, c.back, f.departureToken ?? null, who) }));
 
   function choose(f: Flight) {
     setPicked(new Set());
@@ -66,7 +68,7 @@ function Loaded({ trips }: { trips: TripSet }) {
   const heading = cell ? `${cell.from} → ${cell.to}` : `${q.from.join(", ")} → ${q.to.join(", ")}`;
   const dates = cell ? `${formatDate(cell.out)} to ${formatDate(cell.back)}`
     : q.departFrom === q.departTo ? `Leaving ${formatDate(q.departFrom)}` : `Leaving ${formatDate(q.departFrom)} to ${formatDate(q.departTo)}`;
-  const url = cell ? googleTripUrl(cell.from, cell.to, cell.out, cell.back) : "";
+  const url = cell ? googleTripUrl(cell.from, cell.to, cell.out, cell.back, who) : "";
   const step = !cell ? 1 : !chosen ? 2 : 3;
   const checks = [...(step === 1 ? calendars : []), step === 2 ? going : null, step === 3 ? back : null].map((x) => x?.checkedAt).filter((t) => !!t).sort();
 
@@ -75,6 +77,7 @@ function Loaded({ trips }: { trips: TripSet }) {
       <div className="px-4 pt-5 pb-3">
         <h1 className="text-xl leading-snug font-extrabold">{heading}</h1>
         <p>Round trip. {dates}</p>
+        {isGroup(who) && <p>{travellersLabel(who)}. Prices are for everyone together.</p>}
         <p className="text-sm text-soft">{checks[0] ? `Prices checked at ${formatCheckedAt(checks[0])}.` : ""}{rate === null && " The CAD rate isn't available right now."}</p>
         <SearchesLeft className="mt-1 text-sm" />
       </div>
@@ -116,11 +119,11 @@ function Loaded({ trips }: { trips: TripSet }) {
             {(flights) => {
               const trip = (f: Flight): Trip => ({ going: chosen, back: f, priceUsd: f.priceUsd });
               const ticked = flights.filter((f) => picked.has(f.id)).map(trip);
-              const info = { rate, checkedAt: back?.checkedAt ?? null, sample: false };
+              const info = { rate, checkedAt: back?.checkedAt ?? null, sample: false, travellers: who };
               const book = (f: Flight) => {
                 startCheckout({
                   kind: "round", query: q, rate, flights: [chosen, f], priceUsd: f.priceUsd, checkedAt: info.checkedAt,
-                  request: f.bookingToken ? { token: f.bookingToken, from: cell!.from, to: cell!.to, date: cell!.out, back: cell!.back } : null,
+                  request: f.bookingToken ? { token: f.bookingToken, from: cell!.from, to: cell!.to, date: cell!.out, back: cell!.back, travellers: who } : null,
                 });
                 router.push("/book");
               };
@@ -131,7 +134,7 @@ function Loaded({ trips }: { trips: TripSet }) {
                   </LegList>
                   {ticked.length > 0 && (
                     <ExportBar count={ticked.length} noun="trip" picked={ticked.length} hidden={0} info={info} onClear={() => setPicked(new Set())}
-                      whatsapp={() => tripsWhatsappText(ticked, info)} plain={() => tripsPlainText(ticked, info)} lines={() => tripLines(ticked)} />
+                      whatsapp={() => tripsWhatsappText(ticked, info)} plain={() => tripsPlainText(ticked, info)} lines={() => tripLines(ticked, who)} />
                   )}
                 </>
               );
@@ -179,8 +182,8 @@ function PriceStep({ trips, busy, run, onSee }: {
   const old = calendars.filter((c) => c.state === "old");
   const again = [...failed, ...old];
   const price = (c: TripCell) => {
-    const cad = toCad(c.priceUsd, rate);
-    return `${money(c.priceUsd)} USD${cad === null ? "" : ` (~${money(cad)} CAD)`}`;
+    const cad = toCad(c.priceUsd, rate), each = eachPrice(c.priceUsd, travellersOf(q));
+    return `${money(c.priceUsd)} USD${cad === null ? "" : ` (~${money(cad)} CAD)`}${each ? `, ${each}` : ""}`;
   };
 
   const retry = () => run("grid", async () => {

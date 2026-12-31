@@ -1,5 +1,5 @@
 import { daysBetween } from "./time";
-import type { Currency, Flight, MaxStops, Query, ResultSet } from "./types";
+import type { Currency, Flight, MaxStops, Query, ResultSet, Travellers } from "./types";
 
 export type SortKey =
   | "departure" | "arrival" | "route" | "duration" | "flights" | "company" | "stops" | "carryOn" | "price";
@@ -135,11 +135,13 @@ const airport = (field: number, iata: string) => block(field, [...num(1, 1), ...
 export interface GoogleLeg { from: string[]; to: string[]; date: string }
 
 /** The same link Google makes when you press Search, for any language */
-export function googleSearchUrl(legs: GoogleLeg[], trip: "round" | "oneway" | "multi"): string {
+export function googleSearchUrl(legs: GoogleLeg[], trip: "round" | "oneway" | "multi", who?: Travellers): string {
+  const { adults, children, seatInfants, lapInfants } = who ?? { adults: 1, children: 0, seatInfants: 0, lapInfants: 0 };
+  const people = [...Array(adults).fill(1), ...Array(children).fill(2), ...Array(seatInfants).fill(4), ...Array(lapInfants).fill(3)] as number[];
   const bytes = [
     ...num(1, 28), ...num(2, 2),
     ...legs.flatMap((l) => block(3, [...text(2, l.date), ...l.from.flatMap((a) => airport(13, a)), ...l.to.flatMap((a) => airport(14, a))])),
-    ...num(8, 1), // one adult
+    ...people.flatMap((kind) => num(8, kind)),
     ...num(9, 1), // economy
     ...num(14, 1),
     ...block(16, [8, ...Array<number>(9).fill(255), 1]), // no price limit
@@ -149,11 +151,11 @@ export function googleSearchUrl(legs: GoogleLeg[], trip: "round" | "oneway" | "m
   return `https://www.google.com/travel/flights/search?tfs=${tfs}&curr=USD`;
 }
 
-export const googleTripUrl = (from: string, to: string, out: string, back: string) =>
-  googleSearchUrl([{ from: [from], to: [to], date: out }, { from: [to], to: [from], date: back }], "round");
+export const googleTripUrl = (from: string, to: string, out: string, back: string, who?: Travellers) =>
+  googleSearchUrl([{ from: [from], to: [to], date: out }, { from: [to], to: [from], date: back }], "round", who);
 
-export const googleFlightsUrl = (from: string[], to: string[], date: string) => googleSearchUrl([{ from, to, date }], "oneway");
+export const googleFlightsUrl = (from: string[], to: string[], date: string, who?: Travellers) => googleSearchUrl([{ from, to, date }], "oneway", who);
 
 /** A finished trip, from its flights */
-export const googleUrlFor = (flights: Flight[], trip: "round" | "multi") =>
-  googleSearchUrl(flights.map((f) => ({ from: [f.depart.place.iata], to: [f.arrive.place.iata], date: f.depart.date })), trip);
+export const googleUrlFor = (flights: Flight[], trip: "round" | "multi", who?: Travellers) =>
+  googleSearchUrl(flights.map((f) => ({ from: [f.depart.place.iata], to: [f.arrive.place.iata], date: f.depart.date })), trip, who);

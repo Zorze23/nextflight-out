@@ -1,4 +1,5 @@
 import { addDays, dateRange, daysBetween } from "./time";
+import { groupOnly } from "./travellers";
 import type { CalendarRequest, CalendarResult, Query, Trip, TripCell } from "./types";
 
 export const MAX_ROUTES = 3;
@@ -24,8 +25,8 @@ export function planCalendar(q: Query): CalendarRequest[] {
   const lengths = q.maxDays - q.minDays + 1;
   return routesOf(q).flatMap(({ from, to }): CalendarRequest[] =>
     q.stay === "length" && lengths < departures.length
-      ? Array.from({ length: lengths }, (_, i) => ({ from, to, start: q.departFrom, end: q.departTo, days: q.minDays + i }))
-      : departures.map((start) => ({ from, to, start, end: returnsFor(q, start).at(-1)!, days: null })),
+      ? Array.from({ length: lengths }, (_, i) => ({ from, to, start: q.departFrom, end: q.departTo, days: q.minDays + i, ...groupOnly(q) }))
+      : departures.map((start) => ({ from, to, start, end: returnsFor(q, start).at(-1)!, days: null, ...groupOnly(q) })),
   );
 }
 

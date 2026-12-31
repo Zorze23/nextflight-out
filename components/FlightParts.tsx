@@ -5,7 +5,8 @@ import { post } from "@/lib/client";
 import { googleFlightsUrl, layoverTone, money, toCad, type LayoverTone } from "@/lib/flights";
 import { refreshQuota } from "@/lib/quota";
 import { formatMinutes } from "@/lib/time";
-import type { Booking, BookingLink, Flight, Layover, Query } from "@/lib/types";
+import { eachPrice, travellersOf } from "@/lib/travellers";
+import type { Booking, BookingLink, Flight, Layover, Query, Travellers } from "@/lib/types";
 
 const TONE: Record<LayoverTone, string> = {
   red: "bg-lay-red", yellow: "bg-lay-yellow", green: "bg-lay-green", blue: "bg-lay-blue",
@@ -20,13 +21,15 @@ export function LayoverTag({ layover: l }: { layover: Layover }) {
   );
 }
 
-export function Price({ flight, rate }: { flight: Flight; rate: number | null }) {
+export function Price({ flight, rate, travellers }: { flight: Flight; rate: number | null; travellers: Travellers }) {
   if (flight.priceUsd === null) return <span className="text-sm font-semibold">Check airline</span>;
   const cad = toCad(flight.priceUsd, rate);
+  const each = eachPrice(flight.priceUsd, travellers);
   return (
     <>
       <span className="block text-lg leading-tight font-extrabold">{money(flight.priceUsd)}</span>
       <span className="block text-sm text-soft">{cad === null ? "USD" : `~${money(cad)} CAD`}</span>
+      {each && <span className="block text-sm whitespace-nowrap">{each}</span>}
     </>
   );
 }
@@ -55,14 +58,15 @@ export function SellerButton({ link: l, main = false, name }: { link: BookingLin
 }
 
 /** Booking links for a one-way flight, shown in the list */
-export function BookingLinks({ flight: f }: { flight: Flight }) {
+export function BookingLinks({ flight: f, query }: { flight: Flight; query: Query }) {
   const [state, setState] = useState<Booking | "loading" | { error: string } | null>(null);
+  const travellers = travellersOf(query);
   const from = f.depart.place.iata, to = f.arrive.place.iata;
 
   async function find() {
     setState("loading");
     try {
-      setState(await post<Booking>("/api/booking", { token: f.bookingToken, from, to, date: f.depart.date }));
+      setState(await post<Booking>("/api/booking", { token: f.bookingToken, from, to, date: f.depart.date, travellers }));
     } catch (e) {
       setState({ error: (e as Error).message });
     }
@@ -72,7 +76,7 @@ export function BookingLinks({ flight: f }: { flight: Flight }) {
   return (
     <div className="space-y-2">
       <a className="inline-flex min-h-11 items-center font-bold text-link underline" target="_blank" rel="noreferrer"
-        href={googleFlightsUrl([from], [to], f.depart.date)}>Open in Google Flights</a>
+        href={googleFlightsUrl([from], [to], f.depart.date, travellers)}>Open in Google Flights</a>
       {f.bookingToken && (state === null || state === "loading") && (
         <button type="button" className="btn block text-sm" disabled={state === "loading"} onClick={find}>
           {state === "loading" ? "Finding links…" : "Get booking links (1 search)"}
