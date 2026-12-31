@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   description: "Compare flights across several airports and send the list on WhatsApp.",
   robots: { index: false },
 };
-export const viewport: Viewport = { themeColor: "#ffcb05" };
+export const viewport: Viewport = { themeColor: "#dcebfb" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

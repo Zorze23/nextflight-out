@@ -51,7 +51,7 @@ export async function buildWorkbook(flights: Flight[], info: ExportInfo): Promis
 
   sheet.getRow(1).eachCell((c) => {
     c.font = { bold: true };
-    c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFCB05" } };
+    c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDCEBFB" } };
   });
   sheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: flights.length + 1, column: columns.length } };
   const note = footer(info);
