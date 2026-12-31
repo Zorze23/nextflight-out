@@ -1,0 +1,42 @@
+import { googleFlightsUrl } from "./flights";
+import type { DayResult } from "./types";
+
+export async function post<T>(path: string, body: unknown): Promise<T> {
+  const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => null);
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+  if (res.status === 401 && path !== "/api/login") window.location.assign("/login");
+  if (!res.ok || !data) throw new Error(data?.error ?? "Something went wrong. Try again.");
+  return data as T;
+}
+
+/** Never throws, so one failed date can't take the others down with it. */
+export async function fetchDay(from: string[], to: string[], date: string): Promise<DayResult> {
+  try {
+    return await post<DayResult>("/api/flights", { from, to, date });
+  } catch (e) {
+    const message = e instanceof TypeError ? "You seem to be offline." : (e as Error).message;
+    return { date, state: "failed", flights: [], checkedAt: null, message, googleUrl: googleFlightsUrl(from, to, date) };
+  }
+}
+
+export async function fetchRate(): Promise<number | null> {
+  try { return (await (await fetch("/api/rate")).json()).rate ?? null; } catch { return null; }
+}
+
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const box = document.createElement("textarea");
+    box.value = text;
+    box.style.position = "fixed";
+    box.style.opacity = "0";
+    document.body.append(box);
+    box.select();
+    const ok = document.execCommand("copy");
+    box.remove();
+    return ok;
+  }
+}

@@ -1,0 +1,63 @@
+import { companyLabel, googleFlightsUrl, layoverTone, toCad } from "./flights";
+import { footer, type ExportInfo } from "./export";
+import { formatMinutes } from "./time";
+import type { Flight, Stop } from "./types";
+
+const FILL = { red: "FFF8C9C4", yellow: "FFFFE58A", green: "FFC5E8CC", blue: "FFC6DDF7" };
+// When a flight has several layovers, the cell takes the color of the most urgent one.
+const URGENCY = ["red", "yellow", "blue", "green"] as const;
+const UNKNOWN = "Check airline";
+
+const excelDate = (s: Stop) => new Date(`${s.date}T00:00:00Z`);
+const excelTime = (s: Stop) => {
+  const [h, m] = s.time.split(":").map(Number);
+  return (h * 60 + m) / 1440;
+};
+const place = (s: Stop) => [s.place.country ?? UNKNOWN, s.place.province ?? UNKNOWN, s.place.iata];
+
+export async function buildWorkbook(flights: Flight[], info: ExportInfo): Promise<ArrayBuffer> {
+  const { default: ExcelJS } = await import("exceljs");
+  const book = new ExcelJS.Workbook();
+  const sheet = book.addWorksheet("Flights", { views: [{ state: "frozen", ySplit: 1 }] });
+  const columns: [string, number, string?][] = [
+    ["Departure date", 16, "ddd mmm d yyyy"], ["Departure time", 15, "h:mm AM/PM"],
+    ["Departure country", 18], ["Departure province/state", 24], ["Departure airport", 18],
+    ["Arrival date", 16, "ddd mmm d yyyy"], ["Arrival time", 13, "h:mm AM/PM"],
+    ["Arrival country", 16], ["Arrival province/state", 22], ["Arrival airport", 16],
+    ["Total trip time", 15], ["Number of flights", 17], ["Companies and flight numbers", 32],
+    ["Layovers", 26], ["Carry-on", 14], ["Price (USD)", 13, '"$"#,##0'], ["Approx. CAD", 13, '"$"#,##0'],
+    ["Booking link", 24],
+  ];
+  sheet.columns = columns.map(([header, width, numFmt]) => ({ header, width, style: numFmt ? { numFmt } : {} }));
+
+  for (const f of flights) {
+    const row = sheet.addRow([
+      excelDate(f.depart), excelTime(f.depart), ...place(f.depart),
+      excelDate(f.arrive), excelTime(f.arrive), ...place(f.arrive),
+      formatMinutes(f.totalMinutes), f.segments.length, companyLabel(f),
+      f.layovers.length ? f.layovers.map((l) => `${l.iata} ${formatMinutes(l.minutes)}`).join(", ") : "Nonstop",
+      f.carryOn, f.priceUsd ?? UNKNOWN,
+      toCad(f.priceUsd, info.rate) ?? (f.priceUsd === null ? UNKNOWN : "Rate unavailable"),
+      {
+        text: "Open in Google Flights",
+        hyperlink: googleFlightsUrl([f.depart.place.iata], [f.arrive.place.iata], f.depart.date),
+      },
+    ]);
+    const tones = f.layovers.map((l) => layoverTone(l.minutes));
+    const tone = URGENCY.find((t) => tones.includes(t));
+    if (tone) row.getCell(14).fill = { type: "pattern", pattern: "solid", fgColor: { argb: FILL[tone] } };
+    row.getCell(18).font = { color: { argb: "FF0B57D0" }, underline: true };
+  }
+
+  sheet.getRow(1).eachCell((c) => {
+    c.font = { bold: true };
+    c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFCB05" } };
+  });
+  sheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: flights.length + 1, column: columns.length } };
+  const note = footer(info);
+  if (note) {
+    sheet.addRow([]);
+    sheet.addRow([note]).font = { italic: true };
+  }
+  return (await book.xlsx.writeBuffer()) as ArrayBuffer;
+}
