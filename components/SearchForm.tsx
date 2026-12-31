@@ -13,7 +13,6 @@ import type { Query, Quota } from "@/lib/types";
 import { AirportPicker } from "./AirportPicker";
 import { BudgetSlider } from "./BudgetSlider";
 import { ReturnFields } from "./ReturnFields";
-import { SearchesLeft } from "./SearchesLeft";
 import { StopsChoice } from "./StopsChoice";
 
 /** True on GitHub Pages, where live search is not possible */
@@ -121,21 +120,25 @@ export function SearchForm() {
   }
 
   const s = (n: number) => `${n} search${n === 1 ? "" : "es"}`;
+  const until = estimate?.quota?.renews ? ` until ${formatDate(estimate.quota.renews)}` : "";
   const cost =
     !checked ? "Checking how many searches this uses…"
-    : !estimate ? `This will use up to ${s(uses)}. Couldn't check how many are left.`
-    : !estimate.live ? "Live prices aren't set up yet, so this shows sample flights."
-    : !estimate.needed ? "This uses no searches, because these results are already saved."
-    : `This will use ${s(estimate.needed)}.${estimate.quota ? ` You'll have ${Math.max(0, estimate.quota.left - estimate.needed)} left.` : ""}`;
-  const short = estimate?.quota && estimate.needed > estimate.quota.left
-    ? `This needs ${s(estimate.needed)}, but only ${estimate.quota.left} ${estimate.quota.left === 1 ? "is" : "are"} left${estimate.quota.renews ? ` until ${formatDate(estimate.quota.renews)}` : ""}. Some dates may not load.`
-    : null;
+    : !estimate ? `Uses up to ${s(uses)}${round ? ` now, ${uses + 2} if you pick a flight` : ""}.`
+    : round ? `Uses ${estimate.needed ? s(estimate.needed) : "no searches"} now, ${estimate.needed + 2} if you pick a flight.`
+    : estimate.needed ? `Uses ${s(estimate.needed)}.`
+    : "Uses no searches. These results are saved.";
+  const left = !checked ? null
+    : !estimate?.quota ? "Couldn't check how many you have left."
+    : `You have ${estimate.quota.left} left${until}.`;
+  const have = estimate?.quota?.left ?? Infinity;
+  const short = !estimate?.needed || estimate.needed <= have ? null
+    : have <= 0 ? `You have no searches left${until}. Only saved prices can load.`
+    : `This needs ${s(estimate.needed)}, but you have ${have} left${until}. Some prices may not load.`;
 
   const maxDate = q.departFrom ? addDays(q.departFrom, maxDates - 1) : undefined;
 
   return (
     <form onSubmit={search} className="space-y-7">
-      <SearchesLeft className="rounded-md bg-wash px-3 py-2" />
       <section className="space-y-3">
         <AirportPicker label="From" value={q.from} onChange={(from) => set({ from })} />
         <AirportPicker label="To" value={q.to} onChange={(to) => set({ to })} />
@@ -199,7 +202,7 @@ export function SearchForm() {
       <div className="space-y-2 border-t border-line pt-5">
         {!progress && !sampleOnly && !problem && (
           <p className={`rounded-md px-3 py-2 text-center font-semibold text-balance ${short ? "bg-lay-red" : "bg-brand-soft"}`} aria-live="polite">{short ?? cost}
-            {round && !short && <span className="block text-sm font-normal">Then 2 more to see the flights for a trip you like.</span>}
+            {!short && left && <span className="block text-sm font-normal">{left}</span>}
           </p>
         )}
         <button type="submit" className="btn btn-dark min-h-14 w-full text-lg" disabled={(!!problem && !sampleOnly) || !!progress}>
