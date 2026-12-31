@@ -63,6 +63,8 @@ describe("password", () => {
   it("only accepts a real session, and closes a live site with no password", () => {
     vi.stubEnv("SITE_PASSWORD", "maple");
     expect([passwordMatches("maple"), passwordMatches("Maple")]).toEqual([true, false]);
+    vi.stubEnv("SITE_PASSWORD", " maple\n");
+    expect(passwordMatches("maple ")).toBe(true);
     const cookie = makeSession();
     expect(access(cookie)).toBe("ok");
     expect(access(cookie.replace(/^\d/, "9"))).toBe("login");

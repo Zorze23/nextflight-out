@@ -10,13 +10,14 @@ const BASE = process.env.SERPAPI_BASE_URL ?? "https://serpapi.com";
 const FRESH_MS = 30 * 60 * 1000;
 const KEEP_SECONDS = 7 * 24 * 3600;
 
-export const hasKey = () => !!process.env.SERPAPI_API_KEY;
+const apiKey = () => process.env.SERPAPI_API_KEY?.trim() ?? "";
+export const hasKey = () => !!apiKey();
 
 class SearchError extends Error {}
 const OUT_OF_SEARCHES = "This month's searches have run out.";
 
 async function call(path: string, params: Record<string, string>) {
-  const query = new URLSearchParams({ ...params, api_key: process.env.SERPAPI_API_KEY! });
+  const query = new URLSearchParams({ ...params, api_key: apiKey() });
   let res: Response;
   try {
     res = await fetch(`${BASE}${path}?${query}`, { signal: AbortSignal.timeout(55_000), cache: "no-store" });
