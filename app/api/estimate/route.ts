@@ -1,5 +1,6 @@
 import { countCalendars, countMulti, countNeeded, getQuota, hasKey } from "@/lib/server/serpapi";
 import { airportList, bad, BAD_GROUP, calendarRequest, multiLegs, readJson, searchableDate, travellerList } from "@/lib/server/validate";
+import { MAX_CHECKS } from "@/lib/trips";
 
 /** How many searches this would use, and how many are left. Costs nothing. */
 export async function POST(request: Request) {
@@ -15,7 +16,7 @@ export async function POST(request: Request) {
   }
   if (Array.isArray(body.calendars)) {
     const wanted = body.calendars.map(calendarRequest);
-    if (!wanted.length || wanted.length > 21 || wanted.includes(null)) return bad("Check the airports and dates.");
+    if (!wanted.length || wanted.length > MAX_CHECKS || wanted.includes(null)) return bad("Check the airports and dates.");
     const [needed, quota] = await Promise.all([countCalendars(wanted.filter((r) => r !== null)), getQuota()]);
     return Response.json({ live: true, needed, quota });
   }

@@ -2,7 +2,9 @@ import { addDays, dateRange, daysBetween } from "./time";
 import { groupOnly } from "./travellers";
 import type { CalendarRequest, CalendarResult, Query, Trip, TripCell } from "./types";
 
-export const MAX_ROUTES = 3;
+export const MAX_ROUTES = 6;
+/** The most searches one comparison can use */
+export const MAX_CHECKS = 21;
 export const MAX_STAY_SPAN = 7;
 
 /** With trip lengths, one price check covers a whole month of departures, so a longer range is fine. */
@@ -28,6 +30,15 @@ export function planCalendar(q: Query): CalendarRequest[] {
       ? Array.from({ length: lengths }, (_, i) => ({ from, to, start: q.departFrom, end: q.departTo, days: q.minDays + i, ...groupOnly(q) }))
       : departures.map((start) => ({ from, to, start, end: returnsFor(q, start).at(-1)!, days: null, ...groupOnly(q) })),
   );
+}
+
+/** What to trim when a comparison would use too many searches. Null when it fits. */
+export function tooManyChecks(q: Query): string | null {
+  const checks = planCalendar(q).length;
+  if (checks <= MAX_CHECKS) return null;
+  const routes = routesOf(q).length;
+  const each = Math.floor(MAX_CHECKS / routes);
+  return `This would use ${checks} searches, and one comparison can use ${MAX_CHECKS}. With ${routes} routes, choose up to ${each} ${q.stay === "length" ? "trip lengths" : "departure days"}, or remove some airports.`;
 }
 
 export interface Grid {

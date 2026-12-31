@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { SAMPLE_QUERY } from "@/lib/sample";
 import { searchCalendar, searchTrip } from "@/lib/server/serpapi";
 import { calendarRequest } from "@/lib/server/validate";
-import { buildGrid, planCalendar } from "@/lib/trips";
+import { buildGrid, planCalendar, tooManyChecks } from "@/lib/trips";
 import type { CalendarResult, Query } from "@/lib/types";
 
 const q: Query = {
@@ -24,6 +24,14 @@ describe("planning price checks", () => {
   it("multiplies by routes, and skips departures after the last return", () => {
     expect(planCalendar({ ...q, from: ["YUL", "YYZ"] })).toHaveLength(6);
     expect(planCalendar({ ...q, stay: "dates", departFrom: "2027-02-25", departTo: "2027-02-27" }).map((r) => r.start)).toEqual(["2027-02-25"]);
+  });
+  it("allows 6 routes, and says what to trim when that costs too much", () => {
+    const six = { ...q, from: ["YUL", "YYZ"], to: ["CDG", "ORY", "MRS"] };
+    expect([planCalendar(six).length, tooManyChecks(six)]).toEqual([18, null]);
+    expect(tooManyChecks({ ...six, maxDays: 9 })).toBe("This would use 24 searches, and one comparison can use 21. With 6 routes, choose up to 3 trip lengths, or remove some airports.");
+    expect(tooManyChecks({ ...six, stay: "dates", departTo: "2027-02-20" })).toContain("choose up to 3 departure days");
+    // The most that worked before the limit went up still works.
+    expect(tooManyChecks({ ...q, from: ["YUL", "YYZ", "YOW"], maxDays: 12 })).toBeNull();
   });
   it("only sends requests the server accepts", () => {
     vi.useFakeTimers({ now: new Date("2026-12-31T12:00:00Z") });

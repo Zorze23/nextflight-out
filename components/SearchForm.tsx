@@ -9,7 +9,7 @@ import { fixedDates, legsFor, planMulti, windows } from "@/lib/multi";
 import { SAMPLE_RESULT } from "@/lib/sample";
 import { loadQuery, saveQuery, setMulti, setResults, setTrips } from "@/lib/store";
 import { addDays, dateRange, formatDate, today } from "@/lib/time";
-import { MAX_ROUTES, MAX_STAY_SPAN, maxDepartureDays, planCalendar, routesOf } from "@/lib/trips";
+import { MAX_ROUTES, MAX_STAY_SPAN, maxDepartureDays, planCalendar, routesOf, tooManyChecks } from "@/lib/trips";
 import { ONE_ADULT, scaleBudget, seatsOf, travellersProblem } from "@/lib/travellers";
 import type { Query, Quota } from "@/lib/types";
 import { AirportPicker } from "./AirportPicker";
@@ -73,7 +73,7 @@ export function SearchForm() {
     : round && q.stay === "dates" && dateRange(q.returnFrom, q.returnTo).length > 7 ? "Return can cover 7 days at most."
     : round && q.stay === "dates" && q.returnTo <= q.departFrom ? "The return has to be after the departure."
     : round && lastReturn > addDays(now, 330) ? "Airlines only sell about 11 months ahead. Pick an earlier return."
-    : null;
+    : round ? tooManyChecks(q) : null;
 
   const plan = problem ? [] : round ? planCalendar(q) : multi ? planMulti(q) : [];
   const fixed = multi && !problem ? fixedDates(q) : null;
