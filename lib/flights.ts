@@ -124,11 +124,36 @@ export function oldestCheck(r: ResultSet): string | null {
   return r.days.map((d) => d.checkedAt).filter((t): t is string => t !== null).sort()[0] ?? null;
 }
 
-export function googleTripUrl(from: string, to: string, out: string, back: string): string {
-  return `https://www.google.com/travel/flights?q=${encodeURIComponent(`Flights from ${from} to ${to} on ${out} through ${back}`)}`;
+// Google Flights keeps the whole search in one "tfs" value: a small binary message in base64.
+// A sentence such as "Flights from MIA to YYZ" only works when the reader's Google is in English.
+const varint = (n: number): number[] => (n < 128 ? [n] : [(n & 127) | 128, ...varint(n >>> 7)]);
+const num = (field: number, n: number) => [...varint(field << 3), ...varint(n)];
+const block = (field: number, bytes: number[]) => [...varint((field << 3) | 2), ...varint(bytes.length), ...bytes];
+const text = (field: number, s: string) => block(field, [...s].map((c) => c.charCodeAt(0)));
+const airport = (field: number, iata: string) => block(field, [...num(1, 1), ...text(2, iata)]);
+
+export interface GoogleLeg { from: string[]; to: string[]; date: string }
+
+/** The same link Google makes when you press Search, for any language */
+export function googleSearchUrl(legs: GoogleLeg[], trip: "round" | "oneway" | "multi"): string {
+  const bytes = [
+    ...num(1, 28), ...num(2, 2),
+    ...legs.flatMap((l) => block(3, [...text(2, l.date), ...l.from.flatMap((a) => airport(13, a)), ...l.to.flatMap((a) => airport(14, a))])),
+    ...num(8, 1), // one adult
+    ...num(9, 1), // economy
+    ...num(14, 1),
+    ...block(16, [8, ...Array<number>(9).fill(255), 1]), // no price limit
+    ...num(19, { round: 1, oneway: 2, multi: 3 }[trip]),
+  ];
+  const tfs = btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return `https://www.google.com/travel/flights/search?tfs=${tfs}&curr=USD`;
 }
 
-export function googleFlightsUrl(from: string[], to: string[], date: string): string {
-  const q = `One way flights from ${from.join(", ")} to ${to.join(", ")} on ${date}`;
-  return `https://www.google.com/travel/flights?q=${encodeURIComponent(q)}`;
-}
+export const googleTripUrl = (from: string, to: string, out: string, back: string) =>
+  googleSearchUrl([{ from: [from], to: [to], date: out }, { from: [to], to: [from], date: back }], "round");
+
+export const googleFlightsUrl = (from: string[], to: string[], date: string) => googleSearchUrl([{ from, to, date }], "oneway");
+
+/** A finished trip, from its flights */
+export const googleUrlFor = (flights: Flight[], trip: "round" | "multi") =>
+  googleSearchUrl(flights.map((f) => ({ from: [f.depart.place.iata], to: [f.arrive.place.iata], date: f.depart.date })), trip);

@@ -2,7 +2,7 @@ import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
 import { buildWorkbook } from "@/lib/excel";
 import { flightLines, sheetText, tripLines, tripsWhatsappText, whatsappText } from "@/lib/export";
-import { filterFlights, layoverTone, NO_FILTERS, sortFlights } from "@/lib/flights";
+import { filterFlights, googleFlightsUrl, googleTripUrl, layoverTone, NO_FILTERS, sortFlights } from "@/lib/flights";
 import { SAMPLE_FLIGHTS as S } from "@/lib/sample";
 import { dateRange, formatDate, isDate } from "@/lib/time";
 
@@ -12,6 +12,15 @@ const noPrice = { ...S[0], id: "x", priceUsd: null };
 describe("layover colors", () => {
   it.each([[59, "red"], [60, "yellow"], [89, "yellow"], [90, "green"], [240, "green"], [241, "blue"], [null, null]] as const)(
     "%s minutes is %s", (m, tone) => expect(layoverTone(m)).toBe(tone));
+});
+
+describe("Google Flights links", () => {
+  it("matches the link Google itself makes for a round trip", () => {
+    expect(googleTripUrl("MIA", "YYZ", "2027-01-20", "2027-01-27")).toBe("https://www.google.com/travel/flights/search?tfs=CBwQAhoeEgoyMDI3LTAxLTIwagcIARIDTUlBcgcIARIDWVlaGh4SCjIwMjctMDEtMjdqBwgBEgNZWVpyBwgBEgNNSUFAAUgBcAGCAQsI____________AZgBAQ&curr=USD");
+  });
+  it("takes several airports one way", () => {
+    expect(googleFlightsUrl(["MIA", "FLL"], ["YYZ", "YTZ"], "2027-01-20")).toContain("tfs=CBwQAhowEgoyMDI3LTAxLTIwagcIARIDTUlBagcIARIDRkxMcgcIARIDWVlacgcIARIDWVRaQAFIAXABggELCP___________wGYAQI&");
+  });
 });
 
 describe("exports", () => {

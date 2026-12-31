@@ -119,7 +119,7 @@ function Loaded({ trips }: { trips: TripSet }) {
               const info = { rate, checkedAt: back?.checkedAt ?? null, sample: false };
               const book = (f: Flight) => {
                 startCheckout({
-                  kind: "round", query: q, rate, flights: [chosen, f], priceUsd: f.priceUsd, checkedAt: info.checkedAt, googleUrl: url,
+                  kind: "round", query: q, rate, flights: [chosen, f], priceUsd: f.priceUsd, checkedAt: info.checkedAt,
                   request: f.bookingToken ? { token: f.bookingToken, from: cell!.from, to: cell!.to, date: cell!.out, back: cell!.back } : null,
                 });
                 router.push("/book");

@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { startCheckout } from "@/lib/checkout";
 import { fetchCalendar, fetchMulti } from "@/lib/client";
 import { multiLines, multiPlainText, multiWhatsappText, stayText } from "@/lib/export";
-import { money, toCad } from "@/lib/flights";
+import { googleSearchUrl, money, toCad } from "@/lib/flights";
 import { legsFor, rankDates, windows, type DateSet } from "@/lib/multi";
 import { refreshQuota } from "@/lib/quota";
 import { updateMulti, useMulti } from "@/lib/store";
@@ -17,8 +17,6 @@ import { FlightSummary, LegList } from "./LegList";
 import { SearchesLeft } from "./SearchesLeft";
 import { TripChoice } from "./TripChoice";
 import { Leg, LINK } from "./Trips";
-
-const GOOGLE = "https://www.google.com/travel/flights";
 
 export function Multi() {
   const trip = useMulti();
@@ -49,7 +47,7 @@ function Loaded({ trip }: { trip: MultiSet }) {
   const legs = dates ? legsFor(q, dates) : [];
   const step = chosen.length;
   const isLast = step === legs.length - 1;
-  const url = options?.googleUrl ?? GOOGLE;
+  const url = googleSearchUrl(legs.map((l) => ({ from: [l.from], to: [l.to], date: l.date })), "multi");
   const checks = (dates ? [options] : calendars).map((x) => x?.checkedAt).filter((t) => !!t).sort();
 
   async function run(work: () => Promise<Partial<MultiSet>>) {
@@ -104,7 +102,7 @@ function Loaded({ trip }: { trip: MultiSet }) {
               const info = { rate, checkedAt: options?.checkedAt ?? null, sample: false };
               const book = (f: Flight) => {
                 startCheckout({
-                  kind: "multi", query: q, rate, flights: [...chosen, f], priceUsd: f.priceUsd, checkedAt: info.checkedAt, googleUrl: url,
+                  kind: "multi", query: q, rate, flights: [...chosen, f], priceUsd: f.priceUsd, checkedAt: info.checkedAt,
                   request: f.bookingToken ? { token: f.bookingToken, legs } : null,
                 });
                 router.push("/book");

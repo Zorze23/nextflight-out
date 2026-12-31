@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { findSellers, useLooking } from "@/lib/checkout";
 import { multiLines, multiPlainText, multiWhatsappText, stayText, tripLines, tripsPlainText, tripsWhatsappText } from "@/lib/export";
-import { googleFlightsUrl, money, toCad } from "@/lib/flights";
+import { googleFlightsUrl, googleUrlFor, money, toCad } from "@/lib/flights";
 import { useCheckout } from "@/lib/store";
 import { formatCheckedAt, formatDate } from "@/lib/time";
 import type { BookingOption, Checkout } from "@/lib/types";
@@ -29,7 +29,8 @@ export function Book() {
 const priceOrder = (a: BookingOption, b: BookingOption) => (a.priceUsd ?? Infinity) - (b.priceUsd ?? Infinity);
 
 function Loaded({ trip }: { trip: Checkout }) {
-  const { flights, priceUsd, rate, booking, error, query, googleUrl } = trip;
+  const { flights, priceUsd, rate, booking, error, query } = trip;
+  const googleUrl = googleUrlFor(flights, trip.kind);
   const looking = useLooking();
   const round = trip.kind === "round";
   const names = flights.map((_, i) => (round ? ["Flight going", "Flight back"][i] : `Flight ${i + 1}`));

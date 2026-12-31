@@ -172,7 +172,6 @@ export interface Checkout {
   flights: Flight[];
   priceUsd: number | null;
   checkedAt: string | null;
-  googleUrl: string;
   /** What /api/booking needs, or null if Google gave no way to look up sellers */
   request: Record<string, unknown> | null;
   booking: Booking | null;
