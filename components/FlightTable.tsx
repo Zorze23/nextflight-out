@@ -46,7 +46,7 @@ export function PhoneTable({ flights, rate, query, sort, onSort, picked, onPick,
           const note = bagNote(f, query);
           const name = `${companyLabel(f)}, ${f.depart.place.iata} to ${f.arrive.place.iata}, ${formatTime(f.depart.time)}`;
           return (
-            <li key={f.id} className={`border-b border-line ${picked.has(f.id) ? "bg-mist/50" : ""}`}>
+            <li key={f.id} className={`border-b border-line ${picked.has(f.id) ? "bg-brand-soft/50" : ""}`}>
               <div className="flex">
                 <label className="flex w-12 flex-none justify-center pt-4">
                   <input type="checkbox" checked={picked.has(f.id)} onChange={() => onPick(f.id)} aria-label={`Pick ${name}`} />
@@ -121,7 +121,7 @@ export function WideTable({ flights, rate, query, sort, onSort, picked, onPick, 
           const note = bagNote(f, query);
           return (
             
-              <tr key={f.id} className={`border-b border-line align-top ${picked.has(f.id) ? "bg-mist/50" : ""}`}>
+              <tr key={f.id} className={`border-b border-line align-top ${picked.has(f.id) ? "bg-brand-soft/50" : ""}`}>
                 <td className="pt-3.5 text-center"><input type="checkbox" checked={picked.has(f.id)} onChange={() => onPick(f.id)}
                   aria-label={`Pick ${companyLabel(f)}, ${f.depart.place.iata} to ${f.arrive.place.iata}, ${formatTime(f.depart.time)}`} /></td>
                 <StopCell stop={f.depart} /><StopCell stop={f.arrive} />

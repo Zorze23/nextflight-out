@@ -11,7 +11,7 @@ export function Header() {
   if (path === "/login") return null;
   const links = [["/", "Search"], ...(results ? [["/results", "Results"]] : []), ["/about", "About"]];
   return (
-    <header className="bg-mist">
+    <header className="bg-brand-soft">
       <div className="mx-auto flex max-w-[90rem] flex-wrap items-center justify-between gap-x-4 px-4 py-2">
         <Link href="/" className="flex min-h-11 items-center gap-2 text-lg font-extrabold whitespace-nowrap">
           <Logo className="h-9" />

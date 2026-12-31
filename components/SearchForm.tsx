@@ -151,7 +151,7 @@ export function SearchForm() {
 
       <div className="space-y-2 border-t border-line pt-5">
         {!progress && !sampleOnly && !problem && (
-          <p className={`rounded-md px-3 py-2 text-center font-semibold text-balance ${short ? "bg-lay-red" : "bg-mist"}`} aria-live="polite">{short ?? cost}</p>
+          <p className={`rounded-md px-3 py-2 text-center font-semibold text-balance ${short ? "bg-lay-red" : "bg-brand-soft"}`} aria-live="polite">{short ?? cost}</p>
         )}
         <button type="submit" className="btn btn-dark min-h-14 w-full text-lg" disabled={(!!problem && !sampleOnly) || !!progress}>
           {progress ? `Checking prices, ${progress.done} of ${progress.total} ${progress.total === 1 ? "date" : "dates"} done…`
