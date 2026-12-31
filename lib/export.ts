@@ -1,6 +1,6 @@
-import { arrivesDaysLater, companyLabel, money, stopsLabel, toCad } from "./flights";
+import { arrivesDaysLater, companyLabel, googleFlightsUrl, money, stopsLabel, toCad } from "./flights";
 import { formatCheckedAt, formatDate, formatMinutes, formatTime } from "./time";
-import type { Flight } from "./types";
+import type { Flight, Stop } from "./types";
 
 export interface ExportInfo { rate: number | null; checkedAt: string | null; sample: boolean }
 
@@ -57,3 +57,30 @@ export function plainText(flights: Flight[], info: ExportInfo): string {
     info,
   );
 }
+
+const UNKNOWN = "Check airline";
+const stopCells = (s: Stop) => [s.date, formatTime(s.time), s.place.country ?? UNKNOWN, s.place.province ?? UNKNOWN, s.place.iata];
+
+/** The same columns as the Excel file, for pasting into Google Sheets or Numbers */
+export function sheetRows(flights: Flight[], info: ExportInfo): string[][] {
+  const note = footer(info);
+  return [
+    ["Departure date", "Departure time", "Departure country", "Departure province/state", "Departure airport",
+      "Arrival date", "Arrival time", "Arrival country", "Arrival province/state", "Arrival airport",
+      "Total trip time", "Number of flights", "Companies and flight numbers", "Layovers", "Carry-on",
+      "Price (USD)", "Approx. CAD", "Booking link"],
+    ...flights.map((f) => [
+      ...stopCells(f.depart), ...stopCells(f.arrive),
+      formatMinutes(f.totalMinutes), String(f.segments.length), companyLabel(f),
+      f.layovers.length ? f.layovers.map((l) => `${l.iata} ${formatMinutes(l.minutes)}`).join(", ") : "Nonstop",
+      f.carryOn, f.priceUsd === null ? UNKNOWN : String(f.priceUsd),
+      f.priceUsd === null ? UNKNOWN : String(toCad(f.priceUsd, info.rate) ?? "Rate unavailable"),
+      googleFlightsUrl([f.depart.place.iata], [f.arrive.place.iata], f.depart.date),
+    ]),
+    ...(note ? [[], [note]] : []),
+  ];
+}
+
+/** Tabs between columns and one line per row, which every spreadsheet can paste */
+export const sheetText = (flights: Flight[], info: ExportInfo) =>
+  sheetRows(flights, info).map((r) => r.map((c) => c.replace(/[\t\r\n]+/g, " ")).join("\t")).join("\n");

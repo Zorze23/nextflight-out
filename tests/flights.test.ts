@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
 import { buildWorkbook } from "@/lib/excel";
-import { whatsappText } from "@/lib/export";
+import { sheetText, whatsappText } from "@/lib/export";
 import { filterFlights, layoverTone, NO_FILTERS, sortFlights } from "@/lib/flights";
 import { SAMPLE_FLIGHTS as S } from "@/lib/sample";
 import { dateRange, formatDate, isDate } from "@/lib/time";
@@ -26,6 +26,12 @@ describe("exports", () => {
     expect(whatsappText([late], info)).toContain("→ 1:10 AM (+1 day)*");
   });
   it("labels sample prices", () => expect(whatsappText([S[0]], { ...info, sample: true })).toContain("Sample data, not live prices"));
+  it("copies a table that spreadsheets can paste", () => {
+    const [head, first] = sheetText([S[1]], info).split("\n").map((l) => l.split("\t"));
+    expect(first).toHaveLength(head.length);
+    expect(first.slice(0, 2)).toEqual(["2026-12-31", "7:23 AM"]);
+    expect(first.slice(12, 17)).toEqual(["American 496 + 4556", "LGA 3h 22m", "Yes", "172", "240"]);
+  });
   it("writes a readable Excel file", async () => {
     const book = new ExcelJS.Workbook();
     await book.xlsx.load(await buildWorkbook([...S, noPrice], info));
