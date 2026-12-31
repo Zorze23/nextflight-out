@@ -16,7 +16,7 @@ import { FlightSummary, LegList } from "./LegList";
 import { PriceGrid } from "./PriceGrid";
 import { SearchesLeft } from "./SearchesLeft";
 
-const LINK = "min-h-11 font-bold text-link underline";
+export const LINK = "min-h-11 font-bold text-link underline";
 
 export function Trips() {
   const trips = useTrips();
@@ -58,6 +58,7 @@ function Loaded({ trips }: { trips: TripSet }) {
   const heading = cell ? `${cell.from} → ${cell.to}` : `${q.from.join(", ")} → ${q.to.join(", ")}`;
   const dates = cell ? `${formatDate(cell.out)} to ${formatDate(cell.back)}`
     : q.departFrom === q.departTo ? `Leaving ${formatDate(q.departFrom)}` : `Leaving ${formatDate(q.departFrom)} to ${formatDate(q.departTo)}`;
+  const url = cell ? googleTripUrl(cell.from, cell.to, cell.out, cell.back) : "";
   const step = !cell ? 1 : !chosen ? 2 : 3;
   const checks = [...(step === 1 ? calendars : []), step === 2 ? going : null, step === 3 ? back : null].map((x) => x?.checkedAt).filter((t) => !!t).sort();
 
@@ -83,12 +84,12 @@ function Loaded({ trips }: { trips: TripSet }) {
         <>
           <h2 className="px-4 pt-2 text-lg font-extrabold">1. Pick your flight going</h2>
           <p className="px-4 text-sm text-soft">Prices are for the whole round trip, with the cheapest flight back.</p>
-          <Leg state={going} cell={cell} loading={busy === "going"} onRetry={() => loadGoing(cell!)}>
+          <Leg state={going} url={url} loading={busy === "going"} onRetry={() => loadGoing(cell!)}>
             {(flights) => (
               <LegList flights={flights} query={q} rate={rate}>
                 {(f) => f.departureToken
                   ? <button type="button" className="btn w-full text-sm" disabled={busy !== null} onClick={() => choose(f)}>Choose and see flights back (1 search)</button>
-                  : <p className="text-sm">Google didn&apos;t share flights back for this one. <a className="font-bold text-link underline" target="_blank" rel="noreferrer" href={googleTripUrl(cell!.from, cell!.to, cell!.out, cell!.back)}>Open Google Flights</a></p>}
+                  : <p className="text-sm">Google didn&apos;t share flights back for this one. <a className="font-bold text-link underline" target="_blank" rel="noreferrer" href={url}>Open Google Flights</a></p>}
               </LegList>
             )}
           </Leg>
@@ -103,7 +104,7 @@ function Loaded({ trips }: { trips: TripSet }) {
           </div>
           <h2 className="px-4 pt-5 text-lg font-extrabold">2. Pick your flight back</h2>
           <p className="px-4 text-sm text-soft">Prices are the total for both flights.</p>
-          <Leg state={back} cell={cell} loading={busy === "back"} onRetry={() => loadBack(cell!, chosen)}>
+          <Leg state={back} url={url} loading={busy === "back"} onRetry={() => loadBack(cell!, chosen)}>
             {(flights) => {
               const trip = (f: Flight): Trip => ({ going: chosen, back: f, priceUsd: f.priceUsd });
               const ticked = flights.filter((f) => picked.has(f.id));
@@ -141,8 +142,8 @@ function Loaded({ trips }: { trips: TripSet }) {
 }
 
 /** Loading, trouble and results for one direction */
-function Leg({ state, cell, loading, onRetry, children }: {
-  state: TripFlights | null; cell: TripCell | null; loading: boolean; onRetry: () => void; children: (flights: Flight[]) => React.ReactNode;
+export function Leg({ state, url, loading, onRetry, children }: {
+  state: TripFlights | null; url: string; loading: boolean; onRetry: () => void; children: (flights: Flight[]) => React.ReactNode;
 }) {
   if (loading) return <p className="p-4" role="status">Finding flights… This can take up to a minute.</p>;
   if (!state) return <p className="p-4"><button type="button" className="btn" onClick={onRetry}>See flights (1 search)</button></p>;
@@ -153,7 +154,7 @@ function Leg({ state, cell, loading, onRetry, children }: {
           <p>{state.message} {state.state === "old" && state.checkedAt && `Showing saved prices from ${formatAge(state.checkedAt)}.`}</p>
           <div className="flex flex-wrap items-center gap-x-5">
             <button type="button" className={LINK} onClick={onRetry}>Try again (1 search)</button>
-            {cell && <a className={`${LINK} inline-flex items-center`} target="_blank" rel="noreferrer" href={googleTripUrl(cell.from, cell.to, cell.out, cell.back)}>Open Google Flights</a>}
+            <a className={`${LINK} inline-flex items-center`} target="_blank" rel="noreferrer" href={url}>Open Google Flights</a>
           </div>
         </div>
       )}

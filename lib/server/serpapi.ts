@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { googleFlightsUrl } from "@/lib/flights";
 import { isDate } from "@/lib/time";
-import type { CalendarRequest, CalendarResult, DatePrice, DayResult, Flight, Quota, TripFlights } from "@/lib/types";
+import type { CalendarRequest, CalendarResult, DatePrice, DayResult, Flight, MultiLeg, Quota, TripFlights } from "@/lib/types";
 import { cacheGet, cacheSet } from "./cache";
 import { normalize, type RawItinerary } from "./normalize";
 import { placeFor } from "./places";
@@ -75,7 +75,7 @@ async function reuse<T extends object>(key: string, search: () => Promise<T>) {
   }
 }
 
-const calendarKey = (r: CalendarRequest) => `cal:v1:${r.from}>${r.to}:${r.start}:${r.end}:${r.days ?? "any"}`;
+const calendarKey = (r: CalendarRequest) => `cal:v1:${r.from}>${r.to}:${r.start}:${r.end}:${r.oneWay ? "oneway" : r.days ?? "any"}`;
 
 export async function countCalendars(requests: CalendarRequest[]): Promise<number> {
   const saved = await Promise.all(requests.map((r) => cacheGet<{ checkedAt: string }>(calendarKey(r))));
@@ -86,15 +86,15 @@ export async function countCalendars(requests: CalendarRequest[]): Promise<numbe
 export async function searchCalendar(request: CalendarRequest): Promise<CalendarResult> {
   const r = await reuse(calendarKey(request), async () => {
     const body = await call("/search.json", {
-      engine: "google_flights_calendar", type: "1", departure_id: request.from, arrival_id: request.to,
+      engine: "google_flights_calendar", type: request.oneWay ? "2" : "1", departure_id: request.from, arrival_id: request.to,
       date_range_start: request.start, date_range_end: request.end,
-      ...(request.days === null ? { fixed_outbound_date: "true" } : { round_trip_days: String(request.days) }),
+      ...(request.oneWay ? {} : request.days === null ? { fixed_outbound_date: "true" } : { round_trip_days: String(request.days) }),
       currency: "USD", hl: "en", gl: "us", no_cache: "true",
     });
     const prices: DatePrice[] = (Array.isArray(body.prices) ? body.prices : []).flatMap(
       (p: { outbound_date?: unknown; return_date?: unknown; price?: unknown }) =>
-        isDate(p.outbound_date) && isDate(p.return_date) && typeof p.price === "number" && p.price > 0
-          ? [{ out: p.outbound_date, back: p.return_date, priceUsd: p.price }] : [],
+        isDate(p.outbound_date) && (request.oneWay || isDate(p.return_date)) && typeof p.price === "number" && p.price > 0
+          ? [{ out: p.outbound_date, back: request.oneWay ? p.outbound_date : p.return_date as string, priceUsd: p.price }] : [],
     );
     return { prices };
   });
@@ -112,6 +112,32 @@ export async function searchTrip(from: string, to: string, out: string, back: st
     })),
   }));
   return { state: r.state, message: r.message, flights: r.data?.flights ?? [], checkedAt: r.data?.checkedAt ?? null };
+}
+
+const hash = (text: string) => createHash("sha256").update(text).digest("hex");
+const multiKey = (legs: MultiLeg[], token: string | null) => `multi:v1:${hash(JSON.stringify([legs.map((l) => [l.from, l.to, l.date]), token]))}`;
+const multiJson = (legs: MultiLeg[]) => JSON.stringify(legs.map((l) => ({ departure_id: l.from, arrival_id: l.to, date: l.date })));
+
+export async function countMulti(legs: MultiLeg[]): Promise<number> {
+  const saved = await cacheGet<{ checkedAt: string }>(multiKey(legs, null));
+  return saved && isFresh(saved) ? 0 : 1;
+}
+
+/** Options for one flight of a multi-city trip. The token of the flight before it moves on to the next. Uses one search. */
+export async function searchMulti(legs: MultiLeg[], token: string | null): Promise<TripFlights> {
+  const r = await reuse(multiKey(legs, token), async () => {
+    const body = await call("/search.json", {
+      engine: "google_flights", type: "3", multi_city_json: multiJson(legs),
+      currency: "USD", hl: "en", gl: "us", show_hidden: "true", deep_search: "true", no_cache: "true",
+      ...(token ? { departure_token: token } : {}),
+    });
+    const url = body.search_metadata?.google_flights_url;
+    return { flights: readFlights(body), googleUrl: typeof url === "string" && url.startsWith("https://www.google.com/") ? url : null };
+  });
+  return {
+    state: r.state, message: r.message, flights: r.data?.flights ?? [],
+    checkedAt: r.data?.checkedAt ?? null, googleUrl: r.data?.googleUrl ?? null,
+  };
 }
 
 export async function countNeeded(from: string[], to: string[], dates: string[]): Promise<number> {
@@ -171,13 +197,17 @@ export interface BookingOption {
 }
 export interface Booking { options: BookingOption[]; bags: string[] }
 
-export async function findBooking(token: string, from: string, to: string, date: string, back: string | null): Promise<Booking> {
+export async function findBooking(token: string, route: MultiLeg & { back: string | null } | MultiLeg[]): Promise<Booking> {
   const key = `book:v1:${createHash("sha256").update(token).digest("hex")}`;
   const saved = await cacheGet<Booking>(key);
   if (saved) return saved;
   const body = await call("/search.json", {
-    engine: "google_flights", type: back ? "1" : "2", departure_id: from, arrival_id: to, outbound_date: date,
-    ...(back ? { return_date: back } : {}), currency: "USD", hl: "en", gl: "us", booking_token: token,
+    engine: "google_flights",
+    ...(Array.isArray(route) ? { type: "3", multi_city_json: multiJson(route) } : {
+      type: route.back ? "1" : "2", departure_id: route.from, arrival_id: route.to, outbound_date: route.date,
+      ...(route.back ? { return_date: route.back } : {}),
+    }),
+    currency: "USD", hl: "en", gl: "us", booking_token: token,
   });
   const options: BookingOption[] = (body.booking_options ?? []).flatMap((o: Record<string, never>) => {
     const t = o.together as Record<string, never> | undefined;

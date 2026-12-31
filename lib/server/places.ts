@@ -10,7 +10,8 @@ export const isAirport = (code: unknown): code is string => typeof code === "str
 export function placeFor(iata: string, fallbackName: string | null): Place {
   const a = byCode.get(iata);
   return {
-    iata, airport: a?.name || fallbackName, city: a?.city || null,
+    iata, airport: a?.name || fallbackName, // OurAirports adds details like "Paris (Roissy-en-France, Val-d'Oise)"
+    city: a?.city.replace(/\s*\(.*\)\s*$/, "") || null,
     province: a?.region || null, country: a?.country || null,
   };
 }

@@ -2,16 +2,18 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { fetchCalendar, fetchDay, fetchRate, post } from "@/lib/client";
+import { fetchCalendar, fetchDay, fetchMulti, fetchRate, post } from "@/lib/client";
 import { googleFlightsUrl } from "@/lib/flights";
 import { setQuota } from "@/lib/quota";
+import { fixedDates, legsFor, planMulti, windows } from "@/lib/multi";
 import { SAMPLE_RESULT } from "@/lib/sample";
-import { loadQuery, saveQuery, setResults, setTrips } from "@/lib/store";
+import { loadQuery, saveQuery, setMulti, setResults, setTrips } from "@/lib/store";
 import { addDays, dateRange, formatDate, today } from "@/lib/time";
 import { MAX_ROUTES, MAX_STAY_SPAN, maxDepartureDays, planCalendar, routesOf } from "@/lib/trips";
 import type { Query, Quota } from "@/lib/types";
 import { AirportPicker } from "./AirportPicker";
 import { BudgetSlider } from "./BudgetSlider";
+import { MultiFields } from "./MultiFields";
 import { ReturnFields } from "./ReturnFields";
 import { StopsChoice } from "./StopsChoice";
 
@@ -25,6 +27,7 @@ function startQuery(): Query {
   const blank: Query = {
     from: [], to: [], departFrom: now, departTo: now,
     trip: "oneway", stay: "length", minDays: 6, maxDays: 8, returnFrom: addDays(now, 7), returnTo: addDays(now, 7),
+    path: ["", "", "", ""], stays: [{ min: 3, max: 4 }, { min: 3, max: 4 }],
     budget: null, currency: "USD", carryOn: false, checkedBag: false, maxStops: null,
   };
   const last = { ...blank, ...loadQuery() };
@@ -45,15 +48,21 @@ export function SearchForm() {
   const dates = q.departFrom && q.departTo ? dateRange(q.departFrom, q.departTo) : [];
   const overlap = q.from.filter((c) => q.to.includes(c));
   const round = q.trip === "round";
+  const multi = q.trip === "multi";
   const maxDates = maxDepartureDays(q);
   const routes = routesOf(q).length;
   const lastReturn = q.stay === "length" ? (q.departTo ? addDays(q.departTo, q.maxDays) : "") : q.returnTo;
+  const missing = q.path.indexOf("");
+  const repeat = q.path.findIndex((a, k) => k > 0 && a !== "" && a === q.path[k - 1]);
   const problem =
-    !q.from.length ? "Choose where you're leaving from."
-    : !q.to.length ? "Choose where you're going."
-    : overlap.length ? `${overlap.join(", ")} is in both From and To.`
+    multi && missing >= 0 ? (missing === 0 ? "Choose where you start." : missing === q.path.length - 1 ? "Choose where you end." : `Choose city ${missing}.`)
+    : multi && repeat > 0 ? `${q.path[repeat]} comes twice in a row.`
+    : !multi && !q.from.length ? "Choose where you're leaving from."
+    : !multi && !q.to.length ? "Choose where you're going."
+    : !multi && overlap.length ? `${overlap.join(", ")} is in both From and To.`
     : !dates.length || q.departFrom < now ? "Choose a departure date from today on."
     : dates.length > maxDates ? `Departure can cover ${maxDates} days at most.`
+    : multi && windows(q).at(-1)!.end > addDays(now, 330) ? "Airlines only sell about 11 months ahead. Pick earlier dates."
     : round && routes > MAX_ROUTES ? `Round trips compare up to ${MAX_ROUTES} routes, and this is ${routes} (${q.from.length} from × ${q.to.length} to). Remove some airports.`
     : round && q.stay === "length" && q.maxDays < q.minDays ? "Check the trip length."
     : round && q.stay === "length" && q.maxDays - q.minDays >= MAX_STAY_SPAN ? `Trip length can cover ${MAX_STAY_SPAN} different lengths at most.`
@@ -63,9 +72,12 @@ export function SearchForm() {
     : round && lastReturn > addDays(now, 330) ? "Airlines only sell about 11 months ahead. Pick an earlier return."
     : null;
 
-  const plan = round && !problem ? planCalendar(q) : [];
-  const uses = round ? plan.length : dates.length;
-  const key = problem ? "" : JSON.stringify(round ? { calendars: plan } : { from: q.from, to: q.to, dates });
+  const plan = problem ? [] : round ? planCalendar(q) : multi ? planMulti(q) : [];
+  const fixed = multi && !problem ? fixedDates(q) : null;
+  const uses = fixed ? 1 : round || multi ? plan.length : dates.length;
+  // Searches after this one, if they go on to pick every flight
+  const later = round ? 2 : fixed ? fixed.length - 1 : multi ? q.path.length - 1 : 0;
+  const key = problem ? "" : JSON.stringify(fixed ? { legs: legsFor(q, fixed) } : round || multi ? { calendars: plan } : { from: q.from, to: q.to, dates });
   useEffect(() => {
     if (!key) return;
     let current = true;
@@ -94,7 +106,13 @@ export function SearchForm() {
     if (problem || progress) return;
     saveQuery(q);
     setProgress({ done: 0, total: uses });
-    if (round) {
+    if (fixed) {
+      const [rate, options] = await Promise.all([fetchRate(), fetchMulti(legsFor(q, fixed), null)]);
+      setMulti({ query: q, rate, calendars: [], dates: fixed, chosen: [], options });
+      router.push("/multi");
+      return;
+    }
+    if (round || multi) {
       const [rate, ...calendars] = await Promise.all([
         fetchRate(),
         ...plan.map(async (p) => {
@@ -103,6 +121,11 @@ export function SearchForm() {
           return done;
         }),
       ]);
+      if (multi) {
+        setMulti({ query: q, rate, calendars, dates: null, chosen: [], options: null });
+        router.push("/multi");
+        return;
+      }
       setTrips({ query: q, rate, calendars, cell: null, going: null, chosen: null, back: null });
       router.push("/trips");
       return;
@@ -123,8 +146,8 @@ export function SearchForm() {
   const until = estimate?.quota?.renews ? ` until ${formatDate(estimate.quota.renews)}` : "";
   const cost =
     !checked ? "Checking how many searches this uses…"
-    : !estimate ? `Uses up to ${s(uses)}${round ? ` now, ${uses + 2} if you pick a flight` : ""}.`
-    : round ? `Uses ${estimate.needed ? s(estimate.needed) : "no searches"} now, ${estimate.needed + 2} if you pick a flight.`
+    : !estimate ? `Uses up to ${s(uses)}${later ? ` now, ${uses + later} if you pick ${multi ? "every" : "a"} flight` : ""}.`
+    : later ? `Uses ${estimate.needed ? s(estimate.needed) : "no searches"} now, ${estimate.needed + later} if you pick ${multi ? "every" : "a"} flight.`
     : estimate.needed ? `Uses ${s(estimate.needed)}.`
     : "Uses no searches. These results are saved.";
   const left = !checked ? null
@@ -135,10 +158,30 @@ export function SearchForm() {
     : have <= 0 ? `You have no searches left${until}. Only saved prices can load.`
     : `This needs ${s(estimate.needed)}, but you have ${have} left${until}. Some prices may not load.`;
 
+  function chooseTrip(trip: Query["trip"]) {
+    // Carry over airports already picked, the first time multi-city is opened.
+    const empty = q.path.every((a) => !a);
+    const from = q.from[0] ?? "";
+    set(trip === "multi" && empty ? { trip, path: [from, q.to[0] ?? "", "", from] } : { trip });
+  }
   const maxDate = q.departFrom ? addDays(q.departFrom, maxDates - 1) : undefined;
 
   return (
     <form onSubmit={search} className="space-y-7">
+      {!NO_SERVER && (
+        <fieldset>
+          <legend className="sr-only">Trip type</legend>
+          <div className="grid grid-cols-3 gap-2">
+            {([["oneway", "One way"], ["round", "Round trip"], ["multi", "Multi-city"]] as const).map(([v, label]) => (
+              <label key={v} className="choice justify-center px-1 text-center">
+                <input type="radio" className="sr-only" checked={q.trip === v} onChange={() => chooseTrip(v)} />{label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
+
+      {multi ? <MultiFields query={q} set={set} /> : (
       <section className="space-y-3">
         <AirportPicker label="From" value={q.from} onChange={(from) => set({ from })} />
         <AirportPicker label="To" value={q.to} onChange={(to) => set({ to })} />
@@ -149,22 +192,10 @@ export function SearchForm() {
           </button>
         )}
       </section>
-
-      {!NO_SERVER && (
-        <fieldset>
-          <legend className="sr-only">Trip type</legend>
-          <div className="grid grid-cols-2 gap-2">
-            {([["oneway", "One way"], ["round", "Round trip"]] as const).map(([v, label]) => (
-              <label key={v} className="choice justify-center">
-                <input type="radio" className="sr-only" checked={q.trip === v} onChange={() => set({ trip: v })} />{label}
-              </label>
-            ))}
-          </div>
-        </fieldset>
       )}
 
       <fieldset>
-        <legend className="mb-2 font-bold">Departure</legend>
+        <legend className="mb-2 font-bold">{multi ? "Leaving" : "Departure"}</legend>
         <div className="mb-3 flex gap-2">
           <label className="choice"><input type="radio" className="sr-only" checked={!range} onChange={() => { setRange(false); set({ departTo: q.departFrom }); }} />One date</label>
           <label className="choice"><input type="radio" className="sr-only" checked={range} onChange={() => setRange(true)} />Date range</label>
@@ -179,7 +210,7 @@ export function SearchForm() {
           {range && <input type="date" className="field" aria-label="Last departure date" min={q.departFrom} max={maxDate}
             value={q.departTo} onChange={(e) => set({ departTo: e.target.value })} />}
         </div>
-        {round ? range && <p className="mt-2 text-sm text-soft">Up to {maxDates} days.</p> : !NO_SERVER && dates.length > 0 && dates.length <= 7 && (
+        {round || multi ? range && <p className="mt-2 text-sm text-soft">Up to {maxDates} days.</p> : !NO_SERVER && dates.length > 0 && dates.length <= 7 && (
           <p className="mt-2 text-sm text-soft">{range && "Up to 7 days. "}{dates.length === 1 ? "1 day uses 1 search." : `${dates.length} days use ${dates.length} searches.`}</p>
         )}
       </fieldset>
@@ -187,7 +218,7 @@ export function SearchForm() {
       {round && <ReturnFields query={q} set={set} />}
 
       <BudgetSlider budget={q.budget} currency={q.currency} onChange={(budget, currency) => set({ budget, currency })} />
-      <StopsChoice value={q.maxStops} onChange={(maxStops) => set({ maxStops })} />
+      <StopsChoice label={multi || round ? "Maximum stops per flight" : undefined} value={q.maxStops} onChange={(maxStops) => set({ maxStops })} />
 
       <fieldset>
         <legend className="mb-2 font-bold">Bags you&apos;re bringing</legend>
@@ -206,8 +237,8 @@ export function SearchForm() {
           </p>
         )}
         <button type="submit" className="btn btn-dark min-h-14 w-full text-lg" disabled={(!!problem && !sampleOnly) || !!progress}>
-          {progress ? `Checking prices, ${progress.done} of ${progress.total}${round ? "" : progress.total === 1 ? " date" : " dates"} done…`
-            : dates.length > 1 && !sampleOnly && !round ? `Search ${formatDate(q.departFrom)} to ${formatDate(q.departTo)}` : sampleOnly ? "Show sample flights" : round ? "Compare trip prices" : "Search flights"}
+          {progress ? `Checking prices, ${progress.done} of ${progress.total}${round || multi ? "" : progress.total === 1 ? " date" : " dates"} done…`
+            : dates.length > 1 && !sampleOnly && !round && !multi ? `Search ${formatDate(q.departFrom)} to ${formatDate(q.departTo)}` : sampleOnly ? "Show sample flights" : fixed ? "Find flights" : multi ? "Compare dates" : round ? "Compare trip prices" : "Search flights"}
         </button>
         <p className="text-center text-sm text-soft" aria-live="polite">{progress ? "This can take up to a minute." : NO_SERVER ? "This version shows sample flights. Pick airports and dates to get live Google Flights links." : problem ?? (sampleOnly ? cost : "")}</p>
         {!sampleOnly ? (

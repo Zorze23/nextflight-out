@@ -6,7 +6,7 @@ import { googleFlightsUrl, googleTripUrl, layoverTone, money, toCad, type Layove
 import type { Booking } from "@/lib/server/serpapi";
 import { refreshQuota } from "@/lib/quota";
 import { formatMinutes } from "@/lib/time";
-import type { Flight, Layover, Query } from "@/lib/types";
+import type { Flight, Layover, MultiLeg, Query } from "@/lib/types";
 
 const TONE: Record<LayoverTone, string> = {
   red: "bg-lay-red", yellow: "bg-lay-yellow", green: "bg-lay-green", blue: "bg-lay-blue",
@@ -40,8 +40,10 @@ export function bagNote(f: Flight, q: Query): string | null {
   return notes.join(" · ") || null;
 }
 
-/** For round trips, `flight` is the flight back and `going` the one there: Google books them together. */
-export function BookingLinks({ flight: f, going }: { flight: Flight; going?: Flight }) {
+/** For round trips, `flight` is the flight back and `going` the one there. For multi-city it is the last flight. Google books the whole trip together. */
+export function BookingLinks({ flight: f, going, multi }: {
+  flight: Flight; going?: Flight; multi?: { legs: MultiLeg[]; url: string };
+}) {
   const [state, setState] = useState<Booking | "loading" | { error: string } | null>(null);
   const first = going ?? f;
   const from = first.depart.place.iata, to = first.arrive.place.iata, back = going ? f.depart.date : null;
@@ -49,7 +51,7 @@ export function BookingLinks({ flight: f, going }: { flight: Flight; going?: Fli
   async function find() {
     setState("loading");
     try {
-      setState(await post<Booking>("/api/booking", { token: f.bookingToken, from, to, date: first.depart.date, back }));
+      setState(await post<Booking>("/api/booking", { token: f.bookingToken, ...(multi ? { legs: multi.legs } : { from, to, date: first.depart.date, back }) }));
     } catch (e) {
       setState({ error: (e as Error).message });
     }
@@ -59,7 +61,7 @@ export function BookingLinks({ flight: f, going }: { flight: Flight; going?: Fli
   return (
     <div className="space-y-2">
       <a className="inline-flex min-h-11 items-center font-bold text-link underline" target="_blank" rel="noreferrer"
-        href={back ? googleTripUrl(from, to, first.depart.date, back) : googleFlightsUrl([from], [to], f.depart.date)}>Open in Google Flights</a>
+        href={multi ? multi.url : back ? googleTripUrl(from, to, first.depart.date, back) : googleFlightsUrl([from], [to], f.depart.date)}>Open in Google Flights</a>
       {f.bookingToken && (state === null || state === "loading") && (
         <button type="button" className="btn block text-sm" disabled={state === "loading"} onClick={find}>
           {state === "loading" ? "Finding links…" : "Get booking links (1 search)"}

@@ -1,5 +1,5 @@
 import { googleFlightsUrl } from "./flights";
-import type { CalendarRequest, CalendarResult, DayResult, TripFlights } from "./types";
+import type { CalendarRequest, CalendarResult, DayResult, MultiLeg, TripFlights } from "./types";
 
 export async function post<T>(path: string, body: unknown): Promise<T> {
   const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -28,6 +28,11 @@ export async function fetchCalendar(request: CalendarRequest): Promise<CalendarR
 
 export async function fetchTrip(from: string, to: string, out: string, back: string, token: string | null): Promise<TripFlights> {
   try { return await post<TripFlights>("/api/trip", { from, to, out, back, token }); }
+  catch (e) { return { state: "failed", flights: [], checkedAt: null, message: problem(e) }; }
+}
+
+export async function fetchMulti(legs: MultiLeg[], token: string | null): Promise<TripFlights> {
+  try { return await post<TripFlights>("/api/multi", { legs, token }); }
   catch (e) { return { state: "failed", flights: [], checkedAt: null, message: problem(e) }; }
 }
 

@@ -1,7 +1,7 @@
 import { arrivesDaysLater, companyLabel, googleFlightsUrl, googleTripUrl, money, stopsLabel, toCad } from "./flights";
-import { formatCheckedAt, formatDate, formatMinutes, formatTime } from "./time";
+import { daysBetween, formatCheckedAt, formatDate, formatMinutes, formatTime } from "./time";
 import { nightsThere } from "./trips";
-import type { Flight, Stop, Trip } from "./types";
+import type { Flight, MultiTrip, Stop, Trip } from "./types";
 
 export interface ExportInfo { rate: number | null; checkedAt: string | null; sample: boolean }
 
@@ -49,6 +49,22 @@ export function tripsPlainText(trips: Trip[], info: ExportInfo): string {
       nightsText(t), `Round trip: ${price(t, info.rate, false)}`].join("\n")), info);
 }
 
+/** "4 nights in Paris" between two flights */
+export function stayText(before: Flight, after: Flight): string {
+  const n = daysBetween(before.arrive.date, after.depart.date);
+  return `${n} night${n === 1 ? "" : "s"} in ${before.arrive.place.city ?? before.arrive.place.iata}`;
+}
+
+const multiBlock = (t: MultiTrip, info: ExportInfo, bold: string) => [
+  ...t.flights.flatMap((f, i) => [
+    ...(i ? [stayText(t.flights[i - 1], f)] : []),
+    ...(bold ? [] : [`Flight ${i + 1}`]), ...legText(f, bold), ...(bold ? [] : [`Carry-on: ${f.carryOn}`]),
+  ]),
+  `Whole trip: ${price(t, info.rate, !!bold)}`,
+].join("\n");
+export const multiWhatsappText = (trips: MultiTrip[], info: ExportInfo) => join(trips.map((t) => multiBlock(t, info, "*")), info);
+export const multiPlainText = (trips: MultiTrip[], info: ExportInfo) => join(trips.map((t) => multiBlock(t, info, "")), info);
+
 export function whatsappText(flights: Flight[], info: ExportInfo): string {
   return join(
     flights.map((f) =>
@@ -82,7 +98,7 @@ const UNKNOWN = "Check airline";
 const stopCells = (s: Stop) => [s.date, formatTime(s.time), s.place.country ?? UNKNOWN, s.place.province ?? UNKNOWN, s.place.iata];
 
 /** One spreadsheet line. Round trips take two lines, with the total on the first. */
-export interface SheetLine { flight: Flight; trip?: number; leg?: "Going" | "Coming back"; priceUsd: number | null | "above"; url: string }
+export interface SheetLine { flight: Flight; trip?: number; leg?: string; priceUsd: number | null | "above"; url: string }
 
 export const flightLines = (flights: Flight[]): SheetLine[] => flights.map((flight) => ({
   flight, priceUsd: flight.priceUsd,
@@ -97,6 +113,10 @@ export const tripLines = (trips: Trip[]): SheetLine[] => trips.flatMap((t, i) =>
   ] satisfies SheetLine[];
 });
 
+export const multiLines = (trips: MultiTrip[]): SheetLine[] => trips.flatMap((t, i) => t.flights.map((flight, j): SheetLine => ({
+  flight, trip: i + 1, leg: `Flight ${j + 1}`, priceUsd: j ? "above" : t.priceUsd, url: t.url,
+})));
+
 export const INCLUDED = "In the total above";
 
 /** The same columns as the Excel file, for pasting into Google Sheets or Numbers */
@@ -108,7 +128,7 @@ export function sheetRows(lines: SheetLine[], info: ExportInfo): string[][] {
       "Departure date", "Departure time", "Departure country", "Departure province/state", "Departure airport",
       "Arrival date", "Arrival time", "Arrival country", "Arrival province/state", "Arrival airport",
       "Total trip time", "Number of flights", "Companies and flight numbers", "Layovers", "Carry-on",
-      round ? "Round-trip price (USD)" : "Price (USD)", "Approx. CAD", "Booking link"],
+      round ? "Trip price (USD)" : "Price (USD)", "Approx. CAD", "Booking link"],
     ...lines.map(({ flight: f, trip, leg, priceUsd, url }) => [
       ...(round ? [String(trip), leg ?? ""] : []),
       ...stopCells(f.depart), ...stopCells(f.arrive),

@@ -17,6 +17,7 @@ export default function About() {
         <ul className="list-disc space-y-2 pl-5">
           <li>Prices come from Google Flights, through a service called SerpApi. Each departure date uses one search.</li>
           <li>Round trips start with a grid of prices, so you can see which days are cheapest before looking at flights.</li>
+          <li>Multi-city trips compare dates first, using one-way prices as an estimate. You see the real total when you pick flights.</li>
           <li>Results are saved for 30 minutes. Sorting, filtering and sending them uses no searches.</li>
           <li>Canadian prices are approximate and use the Bank of Canada rate.</li>
           <li>If something is missing, the flight stays in the list and says “Check airline”.</li>

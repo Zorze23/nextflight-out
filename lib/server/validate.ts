@@ -1,7 +1,7 @@
 import "server-only";
 import { MAX_AIRPORTS } from "@/lib/airports";
 import { addDays, daysBetween, isDate } from "@/lib/time";
-import type { CalendarRequest } from "@/lib/types";
+import type { CalendarRequest, MultiLeg } from "@/lib/types";
 import { isAirport } from "./places";
 
 export const readJson = async (r: Request): Promise<Record<string, unknown>> => {
@@ -26,12 +26,21 @@ export const isToken = (v: unknown): v is string => typeof v === "string" && v.l
 
 export function calendarRequest(v: unknown): CalendarRequest | null {
   const r = (v ?? {}) as Record<string, unknown>;
-  const { from, to, start, end, days } = r;
+  const { from, to, start, end, days, oneWay } = r;
   if (!isAirport(from) || !isAirport(to) || from === to || !searchableDate(start) || !searchableDate(end)) return null;
   const span = daysBetween(start, end);
   if (span < (days === null ? 1 : 0) || span > 100) return null;
   if (days !== null && !(Number.isInteger(days) && (days as number) >= 1 && (days as number) <= 90)) return null;
-  return { from, to, start, end, days: days as number | null };
+  if (oneWay !== undefined && (oneWay !== true || days !== null)) return null;
+  return { from, to, start, end, days: days as number | null, ...(oneWay ? { oneWay } : {}) };
+}
+
+/** 2 to 5 flights, each leaving on or after the day of the one before */
+export function multiLegs(v: unknown): MultiLeg[] | null {
+  if (!Array.isArray(v) || v.length < 2 || v.length > 5) return null;
+  const legs = v.map((x) => ({ from: x?.from, to: x?.to, date: x?.date }));
+  const ok = legs.every((l, i) => isAirport(l.from) && isAirport(l.to) && l.from !== l.to && searchableDate(l.date) && (i === 0 || l.date >= legs[i - 1].date));
+  return ok ? legs as MultiLeg[] : null;
 }
 
 export const bad = (error: string, status = 400) => Response.json({ error }, { status });

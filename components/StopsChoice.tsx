@@ -2,10 +2,10 @@ import type { MaxStops } from "@/lib/types";
 
 const OPTIONS: [MaxStops, string][] = [[0, "Nonstop"], [1, "1 stop"], [null, "Any"]];
 
-export function StopsChoice({ value, onChange }: { value: MaxStops; onChange: (v: MaxStops) => void }) {
+export function StopsChoice({ label: title = "Maximum stops", value, onChange }: { label?: string; value: MaxStops; onChange: (v: MaxStops) => void }) {
   return (
     <fieldset>
-      <legend className="mb-2 font-bold">Maximum stops</legend>
+      <legend className="mb-2 font-bold">{title}</legend>
       <div className="flex flex-wrap gap-2">
         {OPTIONS.map(([v, label]) => (
           <label key={label} className="choice">

@@ -25,8 +25,8 @@ function buildTree(list: Airport[]): Tree {
       .map(([rc, r]) => [rc, r.name, r.airports])]);
 }
 
-export function AirportPicker({ label, value, onChange }: {
-  label: string; value: string[]; onChange: (v: string[]) => void;
+export function AirportPicker({ label, value, onChange, max = MAX_AIRPORTS }: {
+  label: string; value: string[]; onChange: (v: string[]) => void; max?: number;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [list, setList] = useState<Airport[] | null>(cached);
@@ -36,15 +36,22 @@ export function AirportPicker({ label, value, onChange }: {
   const [region, setRegion] = useState<string | null>(null);
   const tree = useMemo(() => (list ? buildTree(list) : []), [list]);
   const found = useMemo(() => (list ? searchAirports(list, text) : []), [list, text]);
-  const full = value.length >= MAX_AIRPORTS;
+  const single = max === 1;
+  const full = !single && value.length >= max;
 
   function open() {
     dialog.current?.showModal();
     setFailed(false);
     loadAirports().then(setList, () => setFailed(true));
   }
-  const toggle = (code: string) =>
+  const toggle = (code: string) => {
+    if (single) {
+      onChange(value.includes(code) ? [] : [code]);
+      if (!value.includes(code)) dialog.current?.close();
+      return;
+    }
     onChange(value.includes(code) ? value.filter((c) => c !== code) : full ? value : [...value, code]);
+  };
 
   const row = (a: Airport, where: boolean) => (
     <li key={a.iata}>
@@ -82,7 +89,7 @@ export function AirportPicker({ label, value, onChange }: {
                   className="min-h-11 rounded-md bg-brand-soft px-3 font-bold">{c} ×</button>
               ))}
               <span className="text-sm text-soft">
-                {full ? `That's the most Google allows (${MAX_AIRPORTS}).` : value.length ? "" : `Pick up to ${MAX_AIRPORTS}.`}
+                {full ? `That's the most Google allows (${max}).` : value.length ? "" : single ? "Pick one." : `Pick up to ${max}.`}
               </span>
             </div>
           </div>
@@ -110,7 +117,7 @@ export function AirportPicker({ label, value, onChange }: {
                       </button>
                       {region === rc && (
                         <>
-                          {airports.length > 1 && missing.length > 0 && value.length + missing.length <= MAX_AIRPORTS && (
+                          {airports.length > 1 && missing.length > 0 && !single && value.length + missing.length <= max && (
                             <button type="button" className="min-h-11 font-bold text-link underline" onClick={() => onChange([...value, ...missing])}>
                               Select all {airports.length}
                             </button>

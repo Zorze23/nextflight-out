@@ -1,0 +1,187 @@
+"use client";
+
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { fetchCalendar, fetchMulti } from "@/lib/client";
+import { multiLines, multiPlainText, multiWhatsappText, stayText } from "@/lib/export";
+import { money, toCad } from "@/lib/flights";
+import { legsFor, rankDates, windows, type DateSet } from "@/lib/multi";
+import { refreshQuota } from "@/lib/quota";
+import { updateMulti, useMulti } from "@/lib/store";
+import { formatCheckedAt, formatDate } from "@/lib/time";
+import type { Flight, MultiSet, MultiTrip } from "@/lib/types";
+import { ExportBar } from "./ExportBar";
+import { BookingLinks } from "./FlightParts";
+import { FlightSummary, LegList } from "./LegList";
+import { SearchesLeft } from "./SearchesLeft";
+import { Leg, LINK } from "./Trips";
+
+const GOOGLE = "https://www.google.com/travel/flights";
+
+export function Multi() {
+  const trip = useMulti();
+  if (trip === undefined) return <p className="p-4 text-soft">Loading…</p>;
+  if (!trip) {
+    return (
+      <div className="space-y-4 p-4">
+        <p>No multi-city trip here yet.</p>
+        <Link href="/" className="btn btn-dark">Search flights</Link>
+      </div>
+    );
+  }
+  return <Loaded trip={trip} />;
+}
+
+function Loaded({ trip }: { trip: MultiSet }) {
+  const { query: q, rate, calendars, dates, chosen, options } = trip;
+  const update = (part: Partial<MultiSet>) => updateMulti(q, part);
+  const [busy, setBusy] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+
+  const legs = dates ? legsFor(q, dates) : [];
+  const step = chosen.length;
+  const isLast = step === legs.length - 1;
+  const url = options?.googleUrl ?? GOOGLE;
+  const checks = (dates ? [options] : calendars).map((x) => x?.checkedAt).filter((t) => !!t).sort();
+
+  async function run(work: () => Promise<Partial<MultiSet>>) {
+    setBusy(true);
+    update(await work());
+    setBusy(false);
+    void refreshQuota();
+  }
+  const load = (forDates: string[], before: Flight[]) =>
+    run(async () => ({ options: await fetchMulti(legsFor(q, forDates), before.at(-1)?.departureToken ?? null) }));
+
+  function go(part: { dates: string[]; chosen: Flight[] }) {
+    setPicked(new Set());
+    update({ ...part, options: null });
+    window.scrollTo(0, 0);
+    void load(part.dates, part.chosen);
+  }
+
+  return (
+    <div className="mx-auto max-w-3xl pb-44">
+      <div className="px-4 pt-5 pb-3">
+        <h1 className="text-xl leading-snug font-extrabold">{q.path.join(" → ")}</h1>
+        <p>Multi-city, {q.path.length - 1} flights{dates && `, ${formatDate(dates[0])} to ${formatDate(dates.at(-1)!)}`}</p>
+        <p className="text-sm text-soft">{checks[0] ? `Prices checked at ${formatCheckedAt(checks[0])}.` : ""}{rate === null && " The CAD rate isn't available right now."}</p>
+        <SearchesLeft className="mt-1 text-sm" />
+      </div>
+
+      {!dates ? <DateStep trip={trip} busy={busy} run={run} onPick={(d) => go({ dates: d, chosen: [] })} /> : (
+        <>
+          {calendars.length > 0 && step === 0 && (
+            <p className="px-4"><button type="button" className={LINK} disabled={busy} onClick={() => update({ dates: null, options: null })}>Back to dates</button></p>
+          )}
+          {chosen.length > 0 && (
+            <ol className="mx-4 space-y-2">
+              {chosen.map((f, i) => (
+                <li key={f.id} className="rounded-md bg-brand-soft p-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <h2 className="font-extrabold">Flight {i + 1}</h2>
+                    <button type="button" className={LINK} disabled={busy} aria-label={`Change flight ${i + 1}`} onClick={() => go({ dates, chosen: chosen.slice(0, i) })}>Change (1 search)</button>
+                  </div>
+                  <FlightSummary flight={f} rate={rate} query={q} hidePrice />
+                </li>
+              ))}
+            </ol>
+          )}
+          <h2 className="px-4 pt-5 text-lg font-extrabold">Pick flight {step + 1} of {legs.length}: {legs[step].from} → {legs[step].to}</h2>
+          <p className="px-4 text-sm text-soft">{isLast ? "Prices are Google's total for the whole trip." : "Prices are Google's total for the whole trip, with the cheapest flights after this one."}</p>
+          <Leg state={options} url={url} loading={busy} onRetry={() => load(dates, chosen)}>
+            {(flights) => {
+              const whole = (f: Flight): MultiTrip => ({ flights: [...chosen, f], priceUsd: f.priceUsd, url });
+              const ticked = flights.filter((f) => picked.has(f.id));
+              const sending = (ticked.length ? ticked : flights).map(whole);
+              const info = { rate, checkedAt: options?.checkedAt ?? null, sample: false };
+              return (
+                <>
+                  <LegList key={step} flights={flights} query={q} rate={rate}>
+                    {(f) => !isLast ? (f.departureToken
+                      ? <button type="button" className="btn w-full text-sm" disabled={busy} onClick={() => go({ dates, chosen: [...chosen, f] })}>Choose and see flight {step + 2} (1 search)</button>
+                      : <p className="text-sm">Google didn&apos;t share the next flights for this one. <a className="font-bold text-link underline" target="_blank" rel="noreferrer" href={url}>Open Google Flights</a></p>
+                    ) : (
+                      <>
+                        <label className="flex min-h-11 items-center gap-3 font-semibold">
+                          <input type="checkbox" checked={picked.has(f.id)} onChange={() => setPicked((old) => {
+                            const next = new Set(old);
+                            if (!next.delete(f.id)) next.add(f.id);
+                            return next;
+                          })} />
+                          Pick this trip, {stayText(chosen.at(-1)!, f)}
+                        </label>
+                        {picked.has(f.id) && <BookingLinks flight={f} multi={{ legs, url }} />}
+                      </>
+                    )}
+                  </LegList>
+                  {isLast && flights.length > 0 && (
+                    <ExportBar count={sending.length} noun="trip" picked={ticked.length} hidden={0} info={info} onClear={() => setPicked(new Set())}
+                      whatsapp={() => multiWhatsappText(sending, info)} plain={() => multiPlainText(sending, info)} lines={() => multiLines(sending)} />
+                  )}
+                </>
+              );
+            }}
+          </Leg>
+        </>
+      )}
+    </div>
+  );
+}
+
+function DateStep({ trip, busy, run, onPick }: {
+  trip: MultiSet; busy: boolean; run: (work: () => Promise<Partial<MultiSet>>) => Promise<void>; onPick: (dates: string[]) => void;
+}) {
+  const { query: q, rate, calendars } = trip;
+  const [count, setCount] = useState(5);
+  const sets = useMemo(() => rankDates(q, calendars), [q, calendars]);
+  const again = calendars.filter((c) => c.state === "failed" || c.state === "old");
+  const empty = calendars.flatMap((c, i) => (c.state !== "failed" && !c.prices.length ? [`flight ${i + 1} (${c.request.from} → ${c.request.to})`] : []));
+  const price = (s: DateSet) => { const cad = toCad(s.total, rate); return cad === null ? null : `~${money(cad)} CAD`; };
+
+  const retry = () => run(async () => {
+    const fresh = await Promise.all(again.map((c) => fetchCalendar(c.request)));
+    return { calendars: calendars.map((c) => { const i = again.indexOf(c); return i < 0 ? c : fresh[i]; }) };
+  });
+
+  return (
+    <>
+      {again.length > 0 && (
+        <div role="alert" className="mx-4 mb-3 rounded-md border-2 border-ink p-3">
+          <p>{again[0].message} {sets.length ? "Showing older saved prices." : "Some prices didn't load, so the dates can't be compared yet."}</p>
+          <button type="button" className={LINK} disabled={busy} onClick={retry}>{busy ? "Trying…" : `Try again (${again.length} search${again.length === 1 ? "" : "es"})`}</button>
+        </div>
+      )}
+      {sets.length > 0 ? (
+        <>
+          <div className="px-4 pb-3">
+            <h2 className="text-lg font-extrabold">Cheapest dates</h2>
+            <p className="text-sm text-soft">Estimates that add up separate one-way tickets. The real price can be higher or lower, and you see it in the next step.</p>
+          </div>
+          <ol className="border-t border-line">
+            {sets.slice(0, count).map((s) => (
+              <li key={s.dates.join()} className="space-y-2 border-b border-line px-4 py-3">
+                <div className="flex items-start justify-between gap-3">
+                  <ul className="text-sm">
+                    {s.dates.map((d, i) => (
+                      <li key={i}><b>{formatDate(d)}</b> {q.path[i]} → {q.path[i + 1]} <span className="text-soft">{money(s.prices[i])}</span></li>
+                    ))}
+                  </ul>
+                  <p className="flex-none text-right"><b className="block text-lg leading-tight">{money(s.total)}</b><span className="text-sm text-soft">{price(s) ?? "USD"}</span></p>
+                </div>
+                <button type="button" className="btn w-full text-sm" disabled={busy} onClick={() => onPick(s.dates)}>See flights (1 search)</button>
+              </li>
+            ))}
+          </ol>
+          {sets.length > count && <p className="px-4"><button type="button" className={LINK} onClick={() => setCount(count + 10)}>Show more dates</button></p>}
+        </>
+      ) : again.length === 0 && (
+        <div className="space-y-3 px-4">
+          <p>{empty.length ? `Google had no prices for ${empty.join(" and ")} on these days.` : "No set of dates has a price for every flight."}</p>
+          <button type="button" className="btn" disabled={busy} onClick={() => onPick(windows(q).map((w) => w.start))}>Look at the earliest dates anyway (1 search)</button>
+          <p><Link href="/" className="font-bold text-link underline">Change the search</Link></p>
+        </div>
+      )}
+    </>
+  );
+}

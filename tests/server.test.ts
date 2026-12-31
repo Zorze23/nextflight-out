@@ -20,6 +20,7 @@ describe("reading SerpApi flights", () => {
     expect(f.arrive.place).toMatchObject({ city: "Toronto", province: "Ontario", country: "Canada" });
     expect([f.carryOn, f.checkedBag]).toEqual(["Yes", "Check airline"]);
   });
+  it("keeps city names short", () => expect(placeFor("CDG", null).city).toBe("Paris"));
   it("keeps a flight with missing details and guesses nothing", () => {
     const f = normalize({ flights: itinerary.flights }, placeFor)!;
     expect([f.priceUsd, f.totalMinutes, f.layovers[0].minutes, f.carryOn]).toEqual([null, null, null, "Check airline"]);

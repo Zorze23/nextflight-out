@@ -5,7 +5,7 @@ export const MAX_ROUTES = 3;
 export const MAX_STAY_SPAN = 7;
 
 /** With trip lengths, one price check covers a whole month of departures, so a longer range is fine. */
-export const maxDepartureDays = (q: Query) => (q.trip === "round" && q.stay === "length" ? 31 : 7);
+export const maxDepartureDays = (q: Query) => (q.trip === "multi" || (q.trip === "round" && q.stay === "length") ? 31 : 7);
 
 export const routesOf = (q: Query) => q.from.flatMap((from) => q.to.map((to) => ({ from, to })));
 
