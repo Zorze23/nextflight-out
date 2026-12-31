@@ -96,7 +96,7 @@ export function SearchForm() {
     : !estimate ? `This will use up to ${s(dates.length)}. Couldn't check how many are left.`
     : !estimate.live ? "Live prices aren't set up yet, so this shows sample flights."
     : !estimate.needed ? "This uses no searches, because these results are already saved."
-    : `This will use ${s(estimate.needed)}.${estimate.quota ? ` You have ${estimate.quota.left} left.` : ""}`;
+    : `This will use ${s(estimate.needed)}.${estimate.quota ? ` You'll have ${Math.max(0, estimate.quota.left - estimate.needed)} left.` : ""}`;
   const short = estimate?.quota && estimate.needed > estimate.quota.left
     ? `This needs ${s(estimate.needed)}, but only ${estimate.quota.left} ${estimate.quota.left === 1 ? "is" : "are"} left${estimate.quota.renews ? ` until ${formatDate(estimate.quota.renews)}` : ""}. Some dates may not load.`
     : null;
