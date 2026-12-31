@@ -45,8 +45,6 @@ export interface Query {
   to: string[];
   departFrom: string;
   departTo: string;
-  arriveFrom: string | null;
-  arriveTo: string | null;
   /** null means any price */
   budget: number | null;
   currency: Currency;

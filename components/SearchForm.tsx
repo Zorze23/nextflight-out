@@ -20,19 +20,18 @@ interface Estimate { live: boolean; needed: number; left: number | null }
 function startQuery(): Query {
   const now = today();
   const blank: Query = {
-    from: [], to: [], departFrom: now, departTo: now, arriveFrom: null, arriveTo: null,
+    from: [], to: [], departFrom: now, departTo: now,
     budget: null, currency: "USD", carryOn: false, checkedBag: false, maxStops: null,
   };
   const last = { ...blank, ...loadQuery() };
   // Bring back last time's choices, but not dates that have passed.
-  return last.departFrom < now ? { ...last, departFrom: now, departTo: now, arriveFrom: null, arriveTo: null } : last;
+  return last.departFrom < now ? { ...last, departFrom: now, departTo: now } : last;
 }
 
 export function SearchForm() {
   const router = useRouter();
   const [q, setQ] = useState<Query>(startQuery);
   const [range, setRange] = useState(q.departFrom !== q.departTo);
-  const [arrival, setArrival] = useState<"any" | "one" | "range">(!q.arriveFrom ? "any" : q.arriveFrom === q.arriveTo ? "one" : "range");
   const [found, setFound] = useState<{ key: string; estimate: Estimate | null } | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const set = (part: Partial<Query>) => setQ((old) => ({ ...old, ...part }));
@@ -46,7 +45,6 @@ export function SearchForm() {
     : overlap.length ? `${overlap.join(", ")} is in both From and To.`
     : !dates.length || q.departFrom < now ? "Choose a departure date from today on."
     : dates.length > 7 ? "Departure can cover 7 days at most."
-    : arrival !== "any" && (!q.arriveFrom || !q.arriveTo || q.arriveTo < q.arriveFrom) ? "Check the arrival dates."
     : null;
 
   const key = problem ? "" : JSON.stringify({ from: q.from, to: q.to, dates });
@@ -125,30 +123,6 @@ export function SearchForm() {
             value={q.departTo} onChange={(e) => set({ departTo: e.target.value })} />}
         </div>
         {range && <p className="mt-2 text-sm text-soft">Up to 7 days. Each day uses one search.</p>}
-      </fieldset>
-
-      <fieldset>
-        <legend className="mb-2 font-bold">Arrival <span className="font-normal text-soft">(optional)</span></legend>
-        <div className="flex flex-wrap gap-2">
-          {([["any", "Any date"], ["one", "One date"], ["range", "Date range"]] as const).map(([v, label]) => (
-            <label key={v} className="choice">
-              <input type="radio" className="sr-only" checked={arrival === v} onChange={() => {
-                setArrival(v);
-                const start = q.arriveFrom ?? q.departFrom;
-                set(v === "any" ? { arriveFrom: null, arriveTo: null }
-                  : { arriveFrom: start, arriveTo: v === "one" ? start : (q.arriveTo ?? q.departTo) });
-              }} />{label}
-            </label>
-          ))}
-        </div>
-        {arrival !== "any" && (
-          <div className="mt-3 grid grid-cols-2 gap-3">
-            <input type="date" className="field" aria-label={arrival === "one" ? "Arrival date" : "First arrival date"} min={q.departFrom} value={q.arriveFrom ?? ""}
-              onChange={(e) => set({ arriveFrom: e.target.value || null, ...(arrival === "one" ? { arriveTo: e.target.value || null } : {}) })} />
-            {arrival === "range" && <input type="date" className="field" aria-label="Last arrival date" min={q.arriveFrom ?? q.departFrom} value={q.arriveTo ?? ""}
-              onChange={(e) => set({ arriveTo: e.target.value || null })} />}
-          </div>
-        )}
       </fieldset>
 
       <BudgetSlider budget={q.budget} currency={q.currency} onChange={(budget, currency) => set({ budget, currency })} />

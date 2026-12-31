@@ -74,8 +74,6 @@ export interface Filters {
   maxStops: MaxStops;
   budget: number | null;
   currency: Currency;
-  arriveFrom: string | null;
-  arriveTo: string | null;
 }
 
 export function filtersFromQuery(q: Query): Filters {
@@ -84,14 +82,12 @@ export function filtersFromQuery(q: Query): Filters {
     maxStops: q.maxStops,
     budget: q.budget,
     currency: q.currency,
-    arriveFrom: q.arriveFrom,
-    arriveTo: q.arriveTo,
   };
 }
 
 export const NO_FILTERS: Filters = {
   fromCities: [], toCities: [], fromAirports: [], toAirports: [], companies: [],
-  maxStops: null, budget: null, currency: "USD", arriveFrom: null, arriveTo: null,
+  maxStops: null, budget: null, currency: "USD",
 };
 
 /** The city used for filtering. Falls back to the airport code when the city is unknown. */
@@ -105,8 +101,6 @@ export function filterFlights(flights: Flight[], f: Filters, rate: number | null
     if (!allows(f.fromAirports, x.depart.place.iata) || !allows(f.toAirports, x.arrive.place.iata)) return false;
     if (f.companies.length && !companiesOf(x).some((c) => f.companies.includes(c))) return false;
     if (f.maxStops !== null && stopsOf(x) > f.maxStops) return false;
-    if (f.arriveFrom && x.arrive.date < f.arriveFrom) return false;
-    if (f.arriveTo && x.arrive.date > f.arriveTo) return false;
     if (f.budget !== null) {
       const price = f.currency === "USD" ? x.priceUsd : toCad(x.priceUsd, rate);
       // An unknown price is kept and shown as "Check airline", never dropped.
@@ -119,7 +113,7 @@ export function filterFlights(flights: Flight[], f: Filters, rate: number | null
 export function countFilters(f: Filters): number {
   return (
     [f.fromCities, f.toCities, f.fromAirports, f.toAirports, f.companies].filter((l) => l.length).length +
-    (f.maxStops !== null ? 1 : 0) + (f.budget !== null ? 1 : 0) + (f.arriveFrom || f.arriveTo ? 1 : 0)
+    (f.maxStops !== null ? 1 : 0) + (f.budget !== null ? 1 : 0)
   );
 }
 

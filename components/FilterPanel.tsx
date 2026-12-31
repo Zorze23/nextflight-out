@@ -1,7 +1,6 @@
 "use client";
 
 import { cityOf, companiesOf, type Filters } from "@/lib/flights";
-import { formatDate } from "@/lib/time";
 import type { Flight, Place } from "@/lib/types";
 import { BudgetSlider } from "./BudgetSlider";
 import { StopsChoice } from "./StopsChoice";
@@ -44,13 +43,6 @@ export function FilterPanel({ flights, filters: f, onChange, rate }: {
         <BudgetSlider budget={f.budget} currency={f.currency} cadAvailable={rate !== null} onChange={(budget, currency) => set({ budget, currency })} />
         {rate === null && f.currency === "CAD" && f.budget !== null && <p className="text-sm">The CAD rate isn&apos;t available, so this budget isn&apos;t applied. Switch to USD to use it.</p>}
       </div>
-      {f.arriveFrom && f.arriveTo && (
-        <div>
-          <p className="font-bold">Arrival</p>
-          <p>{f.arriveFrom === f.arriveTo ? formatDate(f.arriveFrom) : `${formatDate(f.arriveFrom)} to ${formatDate(f.arriveTo)}`}</p>
-          <button type="button" className="min-h-11 font-bold text-link underline" onClick={() => set({ arriveFrom: null, arriveTo: null })}>Any arrival date</button>
-        </div>
-      )}
     </div>
   );
 }
