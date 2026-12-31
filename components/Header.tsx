@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useResults } from "@/lib/store";
+import { useResults, useTrips } from "@/lib/store";
 import { Logo } from "./Logo";
 
 export function Header() {
   const path = usePathname();
   const results = useResults();
+  const trips = useTrips();
   if (path === "/login") return null;
-  const links = [["/", "Search"], ...(results ? [["/results", "Results"]] : []), ["/about", "About"]];
+  const links = [["/", "Search"], ...(trips ? [["/trips", "Results"]] : results ? [["/results", "Results"]] : []), ["/about", "About"]];
   return (
     <header className="bg-brand-soft">
       <div className="mx-auto flex max-w-[90rem] flex-wrap items-center justify-between gap-x-4 px-4 py-2">

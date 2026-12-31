@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { fetchDay } from "@/lib/client";
+import { flightLines, plainText, whatsappText } from "@/lib/export";
 import {
   allFlights, countFilters, filterFlights, filtersFromQuery, NO_FILTERS, oldestCheck, sortFlights,
   type Filters, type Sort, type SortKey,
@@ -67,6 +68,8 @@ function Loaded({ results }: { results: ResultSet }) {
     void refreshQuota();
   }
 
+  const sending = chosen.length ? chosen : shown;
+  const info = { rate, checkedAt, sample };
   const table = { flights: shown, rate, query, sort, onSort, picked, onPick, onPickAll, allPicked };
 
   return (
@@ -119,8 +122,8 @@ function Loaded({ results }: { results: ResultSet }) {
       )}
 
       {all.length > 0 && (
-        <ExportBar flights={chosen.length ? chosen : shown} picked={chosen.length} hidden={chosen.filter((f) => !shownIds.has(f.id)).length}
-          info={{ rate, checkedAt, sample }} onClear={() => setPicked(new Set())} />
+        <ExportBar count={sending.length} noun="flight" whatsapp={() => whatsappText(sending, info)} plain={() => plainText(sending, info)} lines={() => flightLines(sending)} picked={chosen.length} hidden={chosen.filter((f) => !shownIds.has(f.id)).length}
+          info={info} onClear={() => setPicked(new Set())} />
       )}
     </div>
   );

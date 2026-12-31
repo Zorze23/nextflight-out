@@ -48,6 +48,7 @@ const TO = ["YYZ", "YTZ", "YOW", "YUL"];
 
 export const SAMPLE_QUERY: Query = {
   from: FROM, to: TO, departFrom: DATE, departTo: DATE,
+  trip: "oneway", stay: "length", minDays: 7, maxDays: 7, returnFrom: DATE, returnTo: DATE,
   budget: null, currency: "USD", carryOn: false, checkedBag: false, maxStops: null,
 };
 

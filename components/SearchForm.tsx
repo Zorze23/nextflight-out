@@ -2,15 +2,17 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { fetchDay, fetchRate, post } from "@/lib/client";
+import { fetchCalendar, fetchDay, fetchRate, post } from "@/lib/client";
 import { googleFlightsUrl } from "@/lib/flights";
 import { setQuota } from "@/lib/quota";
 import { SAMPLE_RESULT } from "@/lib/sample";
-import { loadQuery, saveQuery, setResults } from "@/lib/store";
+import { loadQuery, saveQuery, setResults, setTrips } from "@/lib/store";
 import { addDays, dateRange, formatDate, today } from "@/lib/time";
+import { MAX_ROUTES, MAX_STAY_SPAN, maxDepartureDays, planCalendar, routesOf } from "@/lib/trips";
 import type { Query, Quota } from "@/lib/types";
 import { AirportPicker } from "./AirportPicker";
 import { BudgetSlider } from "./BudgetSlider";
+import { ReturnFields } from "./ReturnFields";
 import { SearchesLeft } from "./SearchesLeft";
 import { StopsChoice } from "./StopsChoice";
 
@@ -23,11 +25,13 @@ function startQuery(): Query {
   const now = today();
   const blank: Query = {
     from: [], to: [], departFrom: now, departTo: now,
+    trip: "oneway", stay: "length", minDays: 6, maxDays: 8, returnFrom: addDays(now, 7), returnTo: addDays(now, 7),
     budget: null, currency: "USD", carryOn: false, checkedBag: false, maxStops: null,
   };
   const last = { ...blank, ...loadQuery() };
   // Bring back last time's choices, but not dates that have passed.
-  return last.departFrom < now ? { ...last, departFrom: now, departTo: now } : last;
+  if (last.departFrom < now) return { ...last, departFrom: now, departTo: now, returnFrom: blank.returnFrom, returnTo: blank.returnTo };
+  return NO_SERVER ? { ...last, trip: "oneway" } : last;
 }
 
 export function SearchForm() {
@@ -41,15 +45,28 @@ export function SearchForm() {
   const now = today();
   const dates = q.departFrom && q.departTo ? dateRange(q.departFrom, q.departTo) : [];
   const overlap = q.from.filter((c) => q.to.includes(c));
+  const round = q.trip === "round";
+  const maxDates = maxDepartureDays(q);
+  const routes = routesOf(q).length;
+  const lastReturn = q.stay === "length" ? (q.departTo ? addDays(q.departTo, q.maxDays) : "") : q.returnTo;
   const problem =
     !q.from.length ? "Choose where you're leaving from."
     : !q.to.length ? "Choose where you're going."
     : overlap.length ? `${overlap.join(", ")} is in both From and To.`
     : !dates.length || q.departFrom < now ? "Choose a departure date from today on."
-    : dates.length > 7 ? "Departure can cover 7 days at most."
+    : dates.length > maxDates ? `Departure can cover ${maxDates} days at most.`
+    : round && routes > MAX_ROUTES ? `Round trips compare up to ${MAX_ROUTES} routes, and this is ${routes} (${q.from.length} from × ${q.to.length} to). Remove some airports.`
+    : round && q.stay === "length" && q.maxDays < q.minDays ? "Check the trip length."
+    : round && q.stay === "length" && q.maxDays - q.minDays >= MAX_STAY_SPAN ? `Trip length can cover ${MAX_STAY_SPAN} different lengths at most.`
+    : round && q.stay === "dates" && (!q.returnFrom || !q.returnTo || q.returnTo < q.returnFrom) ? "Check the return dates."
+    : round && q.stay === "dates" && dateRange(q.returnFrom, q.returnTo).length > 7 ? "Return can cover 7 days at most."
+    : round && q.stay === "dates" && q.returnTo <= q.departFrom ? "The return has to be after the departure."
+    : round && lastReturn > addDays(now, 330) ? "Airlines only sell about 11 months ahead. Pick an earlier return."
     : null;
 
-  const key = problem ? "" : JSON.stringify({ from: q.from, to: q.to, dates });
+  const plan = round && !problem ? planCalendar(q) : [];
+  const uses = round ? plan.length : dates.length;
+  const key = problem ? "" : JSON.stringify(round ? { calendars: plan } : { from: q.from, to: q.to, dates });
   useEffect(() => {
     if (!key) return;
     let current = true;
@@ -77,7 +94,20 @@ export function SearchForm() {
     if (sampleOnly) return showSample();
     if (problem || progress) return;
     saveQuery(q);
-    setProgress({ done: 0, total: dates.length });
+    setProgress({ done: 0, total: uses });
+    if (round) {
+      const [rate, ...calendars] = await Promise.all([
+        fetchRate(),
+        ...plan.map(async (p) => {
+          const done = await fetchCalendar(p);
+          setProgress((x) => x && { ...x, done: x.done + 1 });
+          return done;
+        }),
+      ]);
+      setTrips({ query: q, rate, calendars, cell: null, going: null, chosen: null, back: null });
+      router.push("/trips");
+      return;
+    }
     const [rate, ...days] = await Promise.all([
       fetchRate(),
       ...dates.map(async (d) => {
@@ -93,13 +123,15 @@ export function SearchForm() {
   const s = (n: number) => `${n} search${n === 1 ? "" : "es"}`;
   const cost =
     !checked ? "Checking how many searches this uses…"
-    : !estimate ? `This will use up to ${s(dates.length)}. Couldn't check how many are left.`
+    : !estimate ? `This will use up to ${s(uses)}. Couldn't check how many are left.`
     : !estimate.live ? "Live prices aren't set up yet, so this shows sample flights."
     : !estimate.needed ? "This uses no searches, because these results are already saved."
     : `This will use ${s(estimate.needed)}.${estimate.quota ? ` You'll have ${Math.max(0, estimate.quota.left - estimate.needed)} left.` : ""}`;
   const short = estimate?.quota && estimate.needed > estimate.quota.left
     ? `This needs ${s(estimate.needed)}, but only ${estimate.quota.left} ${estimate.quota.left === 1 ? "is" : "are"} left${estimate.quota.renews ? ` until ${formatDate(estimate.quota.renews)}` : ""}. Some dates may not load.`
     : null;
+
+  const maxDate = q.departFrom ? addDays(q.departFrom, maxDates - 1) : undefined;
 
   return (
     <form onSubmit={search} className="space-y-7">
@@ -115,6 +147,19 @@ export function SearchForm() {
         )}
       </section>
 
+      {!NO_SERVER && (
+        <fieldset>
+          <legend className="sr-only">Trip type</legend>
+          <div className="grid grid-cols-2 gap-2">
+            {([["oneway", "One way"], ["round", "Round trip"]] as const).map(([v, label]) => (
+              <label key={v} className="choice justify-center">
+                <input type="radio" className="sr-only" checked={q.trip === v} onChange={() => set({ trip: v })} />{label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
+
       <fieldset>
         <legend className="mb-2 font-bold">Departure</legend>
         <div className="mb-3 flex gap-2">
@@ -125,16 +170,18 @@ export function SearchForm() {
           <input type="date" className="field" aria-label={range ? "First departure date" : "Departure date"} min={now} value={q.departFrom}
             onChange={(e) => {
               const d = e.target.value;
-              const keep = range && d && q.departTo >= d && q.departTo <= addDays(d, 6);
+              const keep = range && d && q.departTo >= d && q.departTo <= addDays(d, maxDates - 1);
               set({ departFrom: d, departTo: keep ? q.departTo : d });
             }} />
-          {range && <input type="date" className="field" aria-label="Last departure date" min={q.departFrom} max={q.departFrom ? addDays(q.departFrom, 6) : undefined}
+          {range && <input type="date" className="field" aria-label="Last departure date" min={q.departFrom} max={maxDate}
             value={q.departTo} onChange={(e) => set({ departTo: e.target.value })} />}
         </div>
-        {!NO_SERVER && dates.length > 0 && dates.length <= 7 && (
+        {round ? range && <p className="mt-2 text-sm text-soft">Up to {maxDates} days.</p> : !NO_SERVER && dates.length > 0 && dates.length <= 7 && (
           <p className="mt-2 text-sm text-soft">{range && "Up to 7 days. "}{dates.length === 1 ? "1 day uses 1 search." : `${dates.length} days use ${dates.length} searches.`}</p>
         )}
       </fieldset>
+
+      {round && <ReturnFields query={q} set={set} />}
 
       <BudgetSlider budget={q.budget} currency={q.currency} onChange={(budget, currency) => set({ budget, currency })} />
       <StopsChoice value={q.maxStops} onChange={(maxStops) => set({ maxStops })} />
@@ -151,11 +198,13 @@ export function SearchForm() {
 
       <div className="space-y-2 border-t border-line pt-5">
         {!progress && !sampleOnly && !problem && (
-          <p className={`rounded-md px-3 py-2 text-center font-semibold text-balance ${short ? "bg-lay-red" : "bg-brand-soft"}`} aria-live="polite">{short ?? cost}</p>
+          <p className={`rounded-md px-3 py-2 text-center font-semibold text-balance ${short ? "bg-lay-red" : "bg-brand-soft"}`} aria-live="polite">{short ?? cost}
+            {round && !short && <span className="block text-sm font-normal">Then 2 more to see the flights for a trip you like.</span>}
+          </p>
         )}
         <button type="submit" className="btn btn-dark min-h-14 w-full text-lg" disabled={(!!problem && !sampleOnly) || !!progress}>
-          {progress ? `Checking prices, ${progress.done} of ${progress.total} ${progress.total === 1 ? "date" : "dates"} done…`
-            : dates.length > 1 && !sampleOnly ? `Search ${formatDate(q.departFrom)} to ${formatDate(q.departTo)}` : sampleOnly ? "Show sample flights" : "Search flights"}
+          {progress ? `Checking prices, ${progress.done} of ${progress.total}${round ? "" : progress.total === 1 ? " date" : " dates"} done…`
+            : dates.length > 1 && !sampleOnly && !round ? `Search ${formatDate(q.departFrom)} to ${formatDate(q.departTo)}` : sampleOnly ? "Show sample flights" : round ? "Compare trip prices" : "Search flights"}
         </button>
         <p className="text-center text-sm text-soft" aria-live="polite">{progress ? "This can take up to a minute." : NO_SERVER ? "This version shows sample flights. Pick airports and dates to get live Google Flights links." : problem ?? (sampleOnly ? cost : "")}</p>
         {!sampleOnly ? (

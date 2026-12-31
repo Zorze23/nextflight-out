@@ -1,6 +1,7 @@
-import { arrivesDaysLater, companyLabel, googleFlightsUrl, money, stopsLabel, toCad } from "./flights";
+import { arrivesDaysLater, companyLabel, googleFlightsUrl, googleTripUrl, money, stopsLabel, toCad } from "./flights";
 import { formatCheckedAt, formatDate, formatMinutes, formatTime } from "./time";
-import type { Flight, Stop } from "./types";
+import { nightsThere } from "./trips";
+import type { Flight, Stop, Trip } from "./types";
 
 export interface ExportInfo { rate: number | null; checkedAt: string | null; sample: boolean }
 
@@ -15,7 +16,7 @@ function stops(f: Flight): string {
   return `${stopsLabel(f)}: ${f.layovers.map((l) => `${l.iata} (${formatMinutes(l.minutes)})`).join(", ")}`;
 }
 
-function price(f: Flight, rate: number | null, bold: boolean): string {
+function price(f: { priceUsd: number | null }, rate: number | null, bold: boolean): string {
   const b = bold ? "*" : "";
   if (f.priceUsd === null) return `${b}Price: Check airline${b}`;
   const cad = toCad(f.priceUsd, rate);
@@ -28,6 +29,25 @@ export function footer({ checkedAt, sample }: ExportInfo): string {
 }
 
 const join = (blocks: string[], info: ExportInfo) => [...blocks, footer(info)].filter(Boolean).join("\n\n");
+
+const legText = (f: Flight, bold: string) => [
+  `${bold}${times(f)}${bold}`,
+  `${f.depart.place.iata} → ${f.arrive.place.iata} | ${companyLabel(f)}`,
+  stops(f),
+];
+const nightsText = (t: Trip) => { const n = nightsThere(t); return `${n} night${n === 1 ? "" : "s"} there`; };
+
+/** Both flights as one block, with one total */
+export function tripsWhatsappText(trips: Trip[], info: ExportInfo): string {
+  return join(trips.map((t) =>
+    [...legText(t.going, "*"), ...legText(t.back, "*"), nightsText(t), `Round trip: ${price(t, info.rate, true)}`].join("\n")), info);
+}
+
+export function tripsPlainText(trips: Trip[], info: ExportInfo): string {
+  return join(trips.map((t) =>
+    ["Going", ...legText(t.going, ""), `Carry-on: ${t.going.carryOn}`, "Coming back", ...legText(t.back, ""), `Carry-on: ${t.back.carryOn}`,
+      nightsText(t), `Round trip: ${price(t, info.rate, false)}`].join("\n")), info);
+}
 
 export function whatsappText(flights: Flight[], info: ExportInfo): string {
   return join(
@@ -61,26 +81,48 @@ export function plainText(flights: Flight[], info: ExportInfo): string {
 const UNKNOWN = "Check airline";
 const stopCells = (s: Stop) => [s.date, formatTime(s.time), s.place.country ?? UNKNOWN, s.place.province ?? UNKNOWN, s.place.iata];
 
-/** The same columns as the Excel file, for pasting into Google Sheets or Numbers */
-export function sheetRows(flights: Flight[], info: ExportInfo): string[][] {
-  const note = footer(info);
+/** One spreadsheet line. Round trips take two lines, with the total on the first. */
+export interface SheetLine { flight: Flight; trip?: number; leg?: "Going" | "Coming back"; priceUsd: number | null | "above"; url: string }
+
+export const flightLines = (flights: Flight[]): SheetLine[] => flights.map((flight) => ({
+  flight, priceUsd: flight.priceUsd,
+  url: googleFlightsUrl([flight.depart.place.iata], [flight.arrive.place.iata], flight.depart.date),
+}));
+
+export const tripLines = (trips: Trip[]): SheetLine[] => trips.flatMap((t, i) => {
+  const url = googleTripUrl(t.going.depart.place.iata, t.going.arrive.place.iata, t.going.depart.date, t.back.depart.date);
   return [
-    ["Departure date", "Departure time", "Departure country", "Departure province/state", "Departure airport",
+    { flight: t.going, trip: i + 1, leg: "Going", priceUsd: t.priceUsd, url },
+    { flight: t.back, trip: i + 1, leg: "Coming back", priceUsd: "above", url },
+  ] satisfies SheetLine[];
+});
+
+export const INCLUDED = "In the total above";
+
+/** The same columns as the Excel file, for pasting into Google Sheets or Numbers */
+export function sheetRows(lines: SheetLine[], info: ExportInfo): string[][] {
+  const note = footer(info);
+  const round = lines.some((l) => l.trip);
+  return [
+    [...(round ? ["Trip", "Direction"] : []),
+      "Departure date", "Departure time", "Departure country", "Departure province/state", "Departure airport",
       "Arrival date", "Arrival time", "Arrival country", "Arrival province/state", "Arrival airport",
       "Total trip time", "Number of flights", "Companies and flight numbers", "Layovers", "Carry-on",
-      "Price (USD)", "Approx. CAD", "Booking link"],
-    ...flights.map((f) => [
+      round ? "Round-trip price (USD)" : "Price (USD)", "Approx. CAD", "Booking link"],
+    ...lines.map(({ flight: f, trip, leg, priceUsd, url }) => [
+      ...(round ? [String(trip), leg ?? ""] : []),
       ...stopCells(f.depart), ...stopCells(f.arrive),
       formatMinutes(f.totalMinutes), String(f.segments.length), companyLabel(f),
       f.layovers.length ? f.layovers.map((l) => `${l.iata} ${formatMinutes(l.minutes)}`).join(", ") : "Nonstop",
-      f.carryOn, f.priceUsd === null ? UNKNOWN : String(f.priceUsd),
-      f.priceUsd === null ? UNKNOWN : String(toCad(f.priceUsd, info.rate) ?? "Rate unavailable"),
-      googleFlightsUrl([f.depart.place.iata], [f.arrive.place.iata], f.depart.date),
+      f.carryOn,
+      ...(priceUsd === "above" ? [INCLUDED, INCLUDED] : priceUsd === null ? [UNKNOWN, UNKNOWN]
+        : [String(priceUsd), String(toCad(priceUsd, info.rate) ?? "Rate unavailable")]),
+      url,
     ]),
     ...(note ? [[], [note]] : []),
   ];
 }
 
 /** Tabs between columns and one line per row, which every spreadsheet can paste */
-export const sheetText = (flights: Flight[], info: ExportInfo) =>
-  sheetRows(flights, info).map((r) => r.map((c) => c.replace(/[\t\r\n]+/g, " ")).join("\t")).join("\n");
+export const sheetText = (lines: SheetLine[], info: ExportInfo) =>
+  sheetRows(lines, info).map((r) => r.map((c) => c.replace(/[\t\r\n]+/g, " ")).join("\t")).join("\n");

@@ -10,6 +10,7 @@ export interface RawItinerary {
   price?: number;
   extensions?: unknown;
   booking_token?: string;
+  departure_token?: string;
 }
 
 const texts = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
@@ -62,5 +63,6 @@ export function normalize(raw: RawItinerary, placeFor: (iata: string, name: stri
     checkedBag: bagStatus(notes, "checked"),
     priceUsd: price === 0 ? null : price,
     bookingToken: typeof raw.booking_token === "string" ? raw.booking_token : null,
+    departureToken: typeof raw.departure_token === "string" ? raw.departure_token : null,
   };
 }

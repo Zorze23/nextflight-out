@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { post } from "@/lib/client";
-import { googleFlightsUrl, layoverTone, money, toCad, type LayoverTone } from "@/lib/flights";
+import { googleFlightsUrl, googleTripUrl, layoverTone, money, toCad, type LayoverTone } from "@/lib/flights";
 import type { Booking } from "@/lib/server/serpapi";
 import { refreshQuota } from "@/lib/quota";
 import { formatMinutes } from "@/lib/time";
@@ -40,14 +40,16 @@ export function bagNote(f: Flight, q: Query): string | null {
   return notes.join(" · ") || null;
 }
 
-export function BookingLinks({ flight: f }: { flight: Flight }) {
+/** For round trips, `flight` is the flight back and `going` the one there: Google books them together. */
+export function BookingLinks({ flight: f, going }: { flight: Flight; going?: Flight }) {
   const [state, setState] = useState<Booking | "loading" | { error: string } | null>(null);
-  const from = f.depart.place.iata, to = f.arrive.place.iata;
+  const first = going ?? f;
+  const from = first.depart.place.iata, to = first.arrive.place.iata, back = going ? f.depart.date : null;
 
   async function find() {
     setState("loading");
     try {
-      setState(await post<Booking>("/api/booking", { token: f.bookingToken, from, to, date: f.depart.date }));
+      setState(await post<Booking>("/api/booking", { token: f.bookingToken, from, to, date: first.depart.date, back }));
     } catch (e) {
       setState({ error: (e as Error).message });
     }
@@ -57,7 +59,7 @@ export function BookingLinks({ flight: f }: { flight: Flight }) {
   return (
     <div className="space-y-2">
       <a className="inline-flex min-h-11 items-center font-bold text-link underline" target="_blank" rel="noreferrer"
-        href={googleFlightsUrl([from], [to], f.depart.date)}>Open in Google Flights</a>
+        href={back ? googleTripUrl(from, to, first.depart.date, back) : googleFlightsUrl([from], [to], f.depart.date)}>Open in Google Flights</a>
       {f.bookingToken && (state === null || state === "loading") && (
         <button type="button" className="btn block text-sm" disabled={state === "loading"} onClick={find}>
           {state === "loading" ? "Finding links…" : "Get booking links (1 search)"}

@@ -2,17 +2,18 @@
 
 import { useState } from "react";
 import { copyText } from "@/lib/client";
-import { plainText, sheetText, whatsappText, type ExportInfo } from "@/lib/export";
-import type { Flight } from "@/lib/types";
+import { sheetText, type ExportInfo, type SheetLine } from "@/lib/export";
 
-export function ExportBar({ flights, picked, hidden, info, onClear }: {
-  flights: Flight[]; picked: number; hidden: number; info: ExportInfo; onClear: () => void;
+export function ExportBar({ count, noun, whatsapp, plain, lines, picked, hidden, info, onClear }: {
+  count: number; noun: "flight" | "trip";
+  whatsapp: () => string; plain: () => string; lines: () => SheetLine[];
+  picked: number; hidden: number; info: ExportInfo; onClear: () => void;
 }) {
   const [note, setNote] = useState<{ text: string; link?: { label: string; href: string }; offerSheets?: boolean } | null>(null);
-  const n = `${flights.length} flight${flights.length === 1 ? "" : "s"}`;
+  const n = `${count} ${noun}${count === 1 ? "" : "s"}`;
 
   async function copy(kind: "whatsapp" | "text") {
-    const text = kind === "whatsapp" ? whatsappText(flights, info) : plainText(flights, info);
+    const text = kind === "whatsapp" ? whatsapp() : plain();
     const ok = await copyText(text);
     const link = `https://wa.me/?text=${encodeURIComponent(text)}`;
     setNote({
@@ -24,7 +25,7 @@ export function ExportBar({ flights, picked, hidden, info, onClear }: {
 
   // For anyone without Excel or Numbers, where a downloaded .xlsx has nothing to open it.
   async function sheets() {
-    const ok = await copyText(sheetText(flights, info));
+    const ok = await copyText(sheetText(lines(), info));
     setNote(ok
       ? { text: `Copied ${n}. Paste into cell A1.`, link: { label: "Open Google Sheets", href: "https://sheets.new" } }
       : { text: "Your browser blocked copying." });
@@ -34,7 +35,7 @@ export function ExportBar({ flights, picked, hidden, info, onClear }: {
     setNote({ text: "Making the Excel file…" });
     try {
       const { buildWorkbook } = await import("@/lib/excel");
-      const url = URL.createObjectURL(new Blob([await buildWorkbook(flights, info)], {
+      const url = URL.createObjectURL(new Blob([await buildWorkbook(lines(), info)], {
         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       }));
       const a = document.createElement("a");
@@ -66,9 +67,9 @@ export function ExportBar({ flights, picked, hidden, info, onClear }: {
           ) : <span>Sending all {n} shown. Tick some to send only those.</span>}
         </div>
         <div className="flex gap-2">
-          <button type="button" className="btn btn-dark flex-1 px-2" disabled={!flights.length} onClick={() => copy("whatsapp")}>Copy for WhatsApp</button>
-          <button type="button" className="btn px-3" disabled={!flights.length} onClick={() => copy("text")}>Text</button>
-          <button type="button" className="btn px-3" disabled={!flights.length} onClick={excel}>Excel</button>
+          <button type="button" className="btn btn-dark flex-1 px-2" disabled={!count} onClick={() => copy("whatsapp")}>Copy for WhatsApp</button>
+          <button type="button" className="btn px-3" disabled={!count} onClick={() => copy("text")}>Text</button>
+          <button type="button" className="btn px-3" disabled={!count} onClick={excel}>Excel</button>
         </div>
       </div>
     </div>

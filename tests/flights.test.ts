@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
 import { buildWorkbook } from "@/lib/excel";
-import { sheetText, whatsappText } from "@/lib/export";
+import { flightLines, sheetText, tripLines, tripsWhatsappText, whatsappText } from "@/lib/export";
 import { filterFlights, layoverTone, NO_FILTERS, sortFlights } from "@/lib/flights";
 import { SAMPLE_FLIGHTS as S } from "@/lib/sample";
 import { dateRange, formatDate, isDate } from "@/lib/time";
@@ -27,20 +27,40 @@ describe("exports", () => {
   });
   it("labels sample prices", () => expect(whatsappText([S[0]], { ...info, sample: true })).toContain("Sample data, not live prices"));
   it("copies a table that spreadsheets can paste", () => {
-    const [head, first] = sheetText([S[1]], info).split("\n").map((l) => l.split("\t"));
+    const [head, first] = sheetText(flightLines([S[1]]), info).split("\n").map((l) => l.split("\t"));
     expect(first).toHaveLength(head.length);
     expect(first.slice(0, 2)).toEqual(["2026-12-31", "7:23 AM"]);
     expect(first.slice(12, 17)).toEqual(["American 496 + 4556", "LGA 3h 22m", "Yes", "172", "240"]);
   });
   it("writes a readable Excel file", async () => {
     const book = new ExcelJS.Workbook();
-    await book.xlsx.load(await buildWorkbook([...S, noPrice], info));
+    await book.xlsx.load(await buildWorkbook(flightLines([...S, noPrice]), info));
     const sheet = book.worksheets[0];
     expect(sheet.getCell("B3").text).toBeTruthy();
     expect(sheet.getCell("M3").value).toBe("American 496 + 4556");
     expect(sheet.getCell("P3").value).toBe(172);
     expect(sheet.getCell("Q3").value).toBe(240);
     expect(sheet.getCell("P11").value).toBe("Check airline");
+  });
+});
+
+describe("round trips", () => {
+  const back = { ...S[4], depart: { ...S[4].arrive, date: "2027-01-07", time: "10:50" }, arrive: { ...S[4].depart, date: "2027-01-07", time: "13:55" } };
+  const trip = { going: { ...S[8], arrive: { ...S[8].arrive, date: "2027-01-01", time: "01:10" } }, back, priceUsd: 530 };
+  it("sends both flights as one trip with one total", () => {
+    expect(tripsWhatsappText([trip], info)).toBe([
+      "*Thu Dec 31 | 8:35 PM → 1:10 AM (+1 day)*", "FLL → YYZ | Flair 1601", "Nonstop",
+      "*Thu Jan 7 | 10:50 AM → 1:55 PM*", "YYZ → FLL | Air Canada 1621", "Nonstop",
+      "6 nights there", "Round trip: *$530 USD* (~$739 CAD)"].join("\n"));
+  });
+  it("puts the total on the first of two spreadsheet lines", async () => {
+    const rows = sheetText(tripLines([trip]), info).split("\n").map((r) => r.split("\t"));
+    expect(rows.map((r) => r.length)).toEqual([20, 20, 20]);
+    expect([rows[1][1], rows[1][17], rows[2][1], rows[2][17]]).toEqual(["Going", "530", "Coming back", "In the total above"]);
+    const book = new ExcelJS.Workbook();
+    await book.xlsx.load(await buildWorkbook(tripLines([trip]), info));
+    expect(book.worksheets[0].getCell("R2").value).toBe(530);
+    expect(book.worksheets[0].getCell("O2").value).toBe("Flair 1601");
   });
 });
 

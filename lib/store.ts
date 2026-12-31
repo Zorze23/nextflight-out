@@ -1,42 +1,54 @@
 import { useSyncExternalStore } from "react";
-import type { Query, ResultSet } from "./types";
+import type { Query, ResultSet, TripSet } from "./types";
 
-// The current results live in this tab. Refreshing or going back to them
-// never runs another search.
-const RESULTS = "nfo-results";
 const QUERY = "nfo-query";
 
-let current: ResultSet | null = null;
-let loaded = false;
-const listeners = new Set<() => void>();
-
-function snapshot(): ResultSet | null {
-  if (!loaded) {
-    loaded = true;
-    try { current = JSON.parse(sessionStorage.getItem(RESULTS) ?? "null"); } catch { current = null; }
-  }
-  return current;
+// Results live in this tab. Refreshing or going back to them never runs another search.
+function tabStore<T>(key: string) {
+  let current: T | null = null;
+  let loaded = false;
+  const listeners = new Set<() => void>();
+  const read = (): T | null => {
+    if (!loaded) {
+      loaded = true;
+      try { current = JSON.parse(sessionStorage.getItem(key) ?? "null"); } catch { current = null; }
+    }
+    return current;
+  };
+  return {
+    read,
+    set(next: T | null) {
+      current = next;
+      loaded = true;
+      try {
+        if (next) sessionStorage.setItem(key, JSON.stringify(next));
+        else sessionStorage.removeItem(key);
+      } catch { /* storage full or blocked: memory still works */ }
+      listeners.forEach((l) => l());
+    },
+    subscribe(l: () => void) { listeners.add(l); return () => { listeners.delete(l); }; },
+  };
 }
 
-export function setResults(next: ResultSet) {
-  current = next;
-  loaded = true;
-  try { sessionStorage.setItem(RESULTS, JSON.stringify(next)); } catch { /* storage full or blocked: memory still works */ }
-  listeners.forEach((l) => l());
+const results = tabStore<ResultSet>("nfo-results");
+const trips = tabStore<TripSet>("nfo-trips");
+
+// Only the latest search is kept, so "Results" always means one thing.
+export function setResults(next: ResultSet) { trips.set(null); results.set(next); }
+export function setTrips(next: TripSet) { results.set(null); trips.set(next); }
+/** Changes part of the current round trip, unless a different search has replaced it */
+export function updateTrips(query: Query, part: Partial<TripSet>) {
+  const now = trips.read();
+  if (now && now.query === query) trips.set({ ...now, ...part });
 }
 
 /** undefined while the page is loading, null when there are no results yet */
-export function useResults(): ResultSet | null | undefined {
-  return useSyncExternalStore<ResultSet | null | undefined>(
-    (l) => { listeners.add(l); return () => listeners.delete(l); },
-    snapshot,
-    () => undefined,
-  );
-}
+export const useResults = () => useSyncExternalStore<ResultSet | null | undefined>(results.subscribe, results.read, () => undefined);
+export const useTrips = () => useSyncExternalStore<TripSet | null | undefined>(trips.subscribe, trips.read, () => undefined);
 
 export function saveQuery(q: Query) {
   try { localStorage.setItem(QUERY, JSON.stringify(q)); } catch { /* fine without it */ }
 }
-export function loadQuery(): Query | null {
+export function loadQuery(): Partial<Query> | null {
   try { return JSON.parse(localStorage.getItem(QUERY) ?? "null"); } catch { return null; }
 }

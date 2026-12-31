@@ -124,6 +124,10 @@ export function oldestCheck(r: ResultSet): string | null {
   return r.days.map((d) => d.checkedAt).filter((t): t is string => t !== null).sort()[0] ?? null;
 }
 
+export function googleTripUrl(from: string, to: string, out: string, back: string): string {
+  return `https://www.google.com/travel/flights?q=${encodeURIComponent(`Flights from ${from} to ${to} on ${out} through ${back}`)}`;
+}
+
 export function googleFlightsUrl(from: string[], to: string[], date: string): string {
   const q = `One way flights from ${from.join(", ")} to ${to.join(", ")} on ${date}`;
   return `https://www.google.com/travel/flights?q=${encodeURIComponent(q)}`;

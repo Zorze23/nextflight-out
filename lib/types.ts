@@ -35,6 +35,8 @@ export interface Flight {
   priceUsd: number | null;
   /** Used to look up the airline's own booking link */
   bookingToken: string | null;
+  /** Round trips only: used to look up the flights back */
+  departureToken?: string | null;
 }
 
 export type Currency = "USD" | "CAD";
@@ -45,6 +47,13 @@ export interface Query {
   to: string[];
   departFrom: string;
   departTo: string;
+  trip: "oneway" | "round";
+  /** How the return is chosen: a number of days away, or dates */
+  stay: "length" | "dates";
+  minDays: number;
+  maxDays: number;
+  returnFrom: string;
+  returnTo: string;
   /** null means any price */
   budget: number | null;
   currency: Currency;
@@ -78,3 +87,41 @@ export interface Quota {
   /** The day the plan renews and the count starts again, YYYY-MM-DD */
   renews: string | null;
 }
+
+/** One price check: a single route, and either one trip length or one departure day */
+export interface CalendarRequest {
+  from: string;
+  to: string;
+  start: string;
+  end: string;
+  /** Days between leaving and returning. null means leave on `start` and price every return day up to `end`. */
+  days: number | null;
+}
+export interface DatePrice { out: string; back: string; priceUsd: number }
+export interface CalendarResult {
+  request: CalendarRequest;
+  state: "live" | "saved" | "old" | "failed";
+  prices: DatePrice[];
+  checkedAt: string | null;
+  message: string | null;
+}
+
+export interface TripCell extends DatePrice { from: string; to: string }
+/** Flights for one direction. Prices are what Google shows for the whole round trip. */
+export interface TripFlights {
+  state: "live" | "saved" | "old" | "failed";
+  flights: Flight[];
+  checkedAt: string | null;
+  message: string | null;
+}
+export interface TripSet {
+  query: Query;
+  rate: number | null;
+  calendars: CalendarResult[];
+  cell: TripCell | null;
+  going: TripFlights | null;
+  chosen: Flight | null;
+  back: TripFlights | null;
+}
+/** A finished choice: both flights and one total */
+export interface Trip { going: Flight; back: Flight; priceUsd: number | null }

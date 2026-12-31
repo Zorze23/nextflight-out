@@ -40,6 +40,7 @@ The site refuses to open online if the key is set without a password.
 
 - Each departure date uses one SerpApi search, with every airport in it. Results are reused for 30 minutes.
 - Sorting, filtering and exporting happen on your phone and use no searches.
+- Round trips first show a grid of prices by departure day and trip length. That uses one search per trip length, or per departure day if there are fewer, for each route (3 routes at most). Seeing the flights going and the flights back uses one more each.
 - **Get booking links** uses one search per flight, so it only runs when you tap it.
 - If a date fails, the others still show. If there is an older saved copy, you see it with its age.
 - Missing details show as "Check airline". Nothing is guessed.

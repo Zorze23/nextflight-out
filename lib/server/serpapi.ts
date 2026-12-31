@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { googleFlightsUrl } from "@/lib/flights";
 import { isDate } from "@/lib/time";
-import type { DayResult, Flight, Quota } from "@/lib/types";
+import type { CalendarRequest, CalendarResult, DatePrice, DayResult, Flight, Quota, TripFlights } from "@/lib/types";
 import { cacheGet, cacheSet } from "./cache";
 import { normalize, type RawItinerary } from "./normalize";
 import { placeFor } from "./places";
@@ -44,7 +44,75 @@ interface Saved { flights: Flight[]; checkedAt: string; googleUrl: string }
 
 const dayKey = (from: string[], to: string[], date: string) =>
   `day:v1:${[...from].sort().join(",")}>${[...to].sort().join(",")}:${date}`;
-const isFresh = (s: Saved) => Date.now() - Date.parse(s.checkedAt) < FRESH_MS;
+const isFresh = (s: { checkedAt: string }) => Date.now() - Date.parse(s.checkedAt) < FRESH_MS;
+
+function readFlights(body: { best_flights?: RawItinerary[]; other_flights?: RawItinerary[] }): Flight[] {
+  const flights = new Map<string, Flight>();
+  for (const r of [...(body.best_flights ?? []), ...(body.other_flights ?? [])]) {
+    const f = normalize(r, placeFor);
+    if (f && !flights.has(f.id)) flights.set(f.id, f);
+  }
+  return [...flights.values()];
+}
+
+function failure(e: unknown): string {
+  if (e instanceof SearchError) return e.message;
+  console.error("Search failed:", (e as Error).message);
+  return "The flight search had a problem.";
+}
+
+/** Runs a search unless a copy under 30 minutes old exists. If it fails, returns the older copy, or null. */
+async function reuse<T extends object>(key: string, search: () => Promise<T>) {
+  const saved = await cacheGet<T & { checkedAt: string }>(key);
+  if (saved && isFresh(saved)) return { state: "saved" as const, message: null, data: saved };
+  try {
+    const data = { ...(await search()), checkedAt: new Date().toISOString() };
+    await cacheSet(key, data, KEEP_SECONDS);
+    return { state: "live" as const, message: null, data };
+  } catch (e) {
+    const message = failure(e);
+    return saved ? { state: "old" as const, message, data: saved } : { state: "failed" as const, message, data: null };
+  }
+}
+
+const calendarKey = (r: CalendarRequest) => `cal:v1:${r.from}>${r.to}:${r.start}:${r.end}:${r.days ?? "any"}`;
+
+export async function countCalendars(requests: CalendarRequest[]): Promise<number> {
+  const saved = await Promise.all(requests.map((r) => cacheGet<{ checkedAt: string }>(calendarKey(r))));
+  return saved.filter((s) => !s || !isFresh(s)).length;
+}
+
+/** Round-trip prices for many date pairs on one route. Uses one search. */
+export async function searchCalendar(request: CalendarRequest): Promise<CalendarResult> {
+  const r = await reuse(calendarKey(request), async () => {
+    const body = await call("/search.json", {
+      engine: "google_flights_calendar", type: "1", departure_id: request.from, arrival_id: request.to,
+      date_range_start: request.start, date_range_end: request.end,
+      ...(request.days === null ? { fixed_outbound_date: "true" } : { round_trip_days: String(request.days) }),
+      currency: "USD", hl: "en", gl: "us", no_cache: "true",
+    });
+    const prices: DatePrice[] = (Array.isArray(body.prices) ? body.prices : []).flatMap(
+      (p: { outbound_date?: unknown; return_date?: unknown; price?: unknown }) =>
+        isDate(p.outbound_date) && isDate(p.return_date) && typeof p.price === "number" && p.price > 0
+          ? [{ out: p.outbound_date, back: p.return_date, priceUsd: p.price }] : [],
+    );
+    return { prices };
+  });
+  return { request, state: r.state, message: r.message, prices: r.data?.prices ?? [], checkedAt: r.data?.checkedAt ?? null };
+}
+
+/** The flights going, or, with the chosen flight's token, the flights back. Uses one search. */
+export async function searchTrip(from: string, to: string, out: string, back: string, token: string | null): Promise<TripFlights> {
+  const id = token ? createHash("sha256").update(token).digest("hex") : "going";
+  const r = await reuse(`trip:v1:${from}>${to}:${out}:${back}:${id}`, async () => ({
+    flights: readFlights(await call("/search.json", {
+      engine: "google_flights", type: "1", departure_id: from, arrival_id: to, outbound_date: out, return_date: back,
+      currency: "USD", hl: "en", gl: "us", show_hidden: "true", deep_search: "true", no_cache: "true",
+      ...(token ? { departure_token: token } : {}),
+    })),
+  }));
+  return { state: r.state, message: r.message, flights: r.data?.flights ?? [], checkedAt: r.data?.checkedAt ?? null };
+}
 
 export async function countNeeded(from: string[], to: string[], dates: string[]): Promise<number> {
   const saved = await Promise.all(dates.map((d) => cacheGet<Saved>(dayKey(from, to, d))));
@@ -65,23 +133,16 @@ export async function searchDay(from: string[], to: string[], date: string): Pro
       // Ask for everything Google would show, and never an older SerpApi copy.
       show_hidden: "true", deep_search: "true", no_cache: "true",
     });
-    const raw: RawItinerary[] = [...(body.best_flights ?? []), ...(body.other_flights ?? [])];
-    const flights = new Map<string, Flight>();
-    for (const r of raw) {
-      const f = normalize(r, placeFor);
-      if (f && !flights.has(f.id)) flights.set(f.id, f);
-    }
     const url = body.search_metadata?.google_flights_url;
     const fresh: Saved = {
-      flights: [...flights.values()],
+      flights: readFlights(body),
       checkedAt: new Date().toISOString(),
       googleUrl: typeof url === "string" && url.startsWith("https://www.google.com/") ? url : fallbackUrl,
     };
     await cacheSet(key, fresh, KEEP_SECONDS);
     return { date, state: "live", message: null, ...fresh };
   } catch (e) {
-    const message = e instanceof SearchError ? e.message : "The flight search had a problem.";
-    if (!(e instanceof SearchError)) console.error("Search failed:", (e as Error).message);
+    const message = failure(e);
     if (saved) return { date, state: "old", message, ...saved };
     return { date, state: "failed", message, flights: [], checkedAt: null, googleUrl: fallbackUrl };
   }
@@ -110,13 +171,13 @@ export interface BookingOption {
 }
 export interface Booking { options: BookingOption[]; bags: string[] }
 
-export async function findBooking(token: string, from: string, to: string, date: string): Promise<Booking> {
+export async function findBooking(token: string, from: string, to: string, date: string, back: string | null): Promise<Booking> {
   const key = `book:v1:${createHash("sha256").update(token).digest("hex")}`;
   const saved = await cacheGet<Booking>(key);
   if (saved) return saved;
   const body = await call("/search.json", {
-    engine: "google_flights", type: "2", departure_id: from, arrival_id: to, outbound_date: date,
-    currency: "USD", hl: "en", gl: "us", booking_token: token,
+    engine: "google_flights", type: back ? "1" : "2", departure_id: from, arrival_id: to, outbound_date: date,
+    ...(back ? { return_date: back } : {}), currency: "USD", hl: "en", gl: "us", booking_token: token,
   });
   const options: BookingOption[] = (body.booking_options ?? []).flatMap((o: Record<string, never>) => {
     const t = o.together as Record<string, never> | undefined;

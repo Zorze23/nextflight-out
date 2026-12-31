@@ -1,5 +1,5 @@
 import { googleFlightsUrl } from "./flights";
-import type { DayResult } from "./types";
+import type { CalendarRequest, CalendarResult, DayResult, TripFlights } from "./types";
 
 export async function post<T>(path: string, body: unknown): Promise<T> {
   const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -10,14 +10,25 @@ export async function post<T>(path: string, body: unknown): Promise<T> {
   return data as T;
 }
 
+const problem = (e: unknown) => (e instanceof TypeError ? "You seem to be offline." : (e as Error).message);
+
 /** Never throws, so one failed date can't take the others down with it. */
 export async function fetchDay(from: string[], to: string[], date: string): Promise<DayResult> {
   try {
     return await post<DayResult>("/api/flights", { from, to, date });
   } catch (e) {
-    const message = e instanceof TypeError ? "You seem to be offline." : (e as Error).message;
-    return { date, state: "failed", flights: [], checkedAt: null, message, googleUrl: googleFlightsUrl(from, to, date) };
+    return { date, state: "failed", flights: [], checkedAt: null, message: problem(e), googleUrl: googleFlightsUrl(from, to, date) };
   }
+}
+
+export async function fetchCalendar(request: CalendarRequest): Promise<CalendarResult> {
+  try { return await post<CalendarResult>("/api/calendar", request); }
+  catch (e) { return { request, state: "failed", prices: [], checkedAt: null, message: problem(e) }; }
+}
+
+export async function fetchTrip(from: string, to: string, out: string, back: string, token: string | null): Promise<TripFlights> {
+  try { return await post<TripFlights>("/api/trip", { from, to, out, back, token }); }
+  catch (e) { return { state: "failed", flights: [], checkedAt: null, message: problem(e) }; }
 }
 
 export async function fetchRate(): Promise<number | null> {
