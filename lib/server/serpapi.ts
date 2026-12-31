@@ -1,7 +1,8 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { googleFlightsUrl } from "@/lib/flights";
-import type { DayResult, Flight } from "@/lib/types";
+import { isDate } from "@/lib/time";
+import type { DayResult, Flight, Quota } from "@/lib/types";
 import { cacheGet, cacheSet } from "./cache";
 import { normalize, type RawItinerary } from "./normalize";
 import { placeFor } from "./places";
@@ -86,11 +87,16 @@ export async function searchDay(from: string[], to: string[], date: string): Pro
   }
 }
 
-/** Searches left this month. Asking is free. */
-export async function searchesLeft(): Promise<number | null> {
+/** What's left on the SerpApi plan. Asking is free. Anything it doesn't tell us stays null. */
+export async function getQuota(): Promise<Quota | null> {
   try {
-    const left = (await call("/account.json", {}))?.total_searches_left;
-    return typeof left === "number" ? left : null;
+    const a = await call("/account.json", {});
+    if (typeof a?.total_searches_left !== "number") return null;
+    return {
+      left: a.total_searches_left,
+      monthly: typeof a.searches_per_month === "number" ? a.searches_per_month : null,
+      renews: isDate(a.plan_renewal_date) ? a.plan_renewal_date : null,
+    };
   } catch { return null; }
 }
 

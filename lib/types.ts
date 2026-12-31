@@ -70,3 +70,11 @@ export interface ResultSet {
   rate: number | null;
   sample: boolean;
 }
+
+/** Searches left on the shared SerpApi plan */
+export interface Quota {
+  left: number;
+  monthly: number | null;
+  /** The day the plan renews and the count starts again, YYYY-MM-DD */
+  renews: string | null;
+}

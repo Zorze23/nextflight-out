@@ -4,18 +4,20 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { fetchDay, fetchRate, post } from "@/lib/client";
 import { googleFlightsUrl } from "@/lib/flights";
+import { setQuota } from "@/lib/quota";
 import { SAMPLE_RESULT } from "@/lib/sample";
 import { loadQuery, saveQuery, setResults } from "@/lib/store";
 import { addDays, dateRange, formatDate, today } from "@/lib/time";
-import type { Query } from "@/lib/types";
+import type { Query, Quota } from "@/lib/types";
 import { AirportPicker } from "./AirportPicker";
 import { BudgetSlider } from "./BudgetSlider";
+import { SearchesLeft } from "./SearchesLeft";
 import { StopsChoice } from "./StopsChoice";
 
 /** True on GitHub Pages, where live search is not possible */
 const NO_SERVER = process.env.NEXT_PUBLIC_NO_SERVER === "1";
 
-interface Estimate { live: boolean; needed: number; left: number | null }
+interface Estimate { live: boolean; needed: number; quota: Quota | null }
 
 function startQuery(): Query {
   const now = today();
@@ -52,9 +54,11 @@ export function SearchForm() {
     if (!key) return;
     let current = true;
     const timer = setTimeout(async () => {
-      const estimate = NO_SERVER ? { live: false, needed: 0, left: null }
+      const estimate = NO_SERVER ? { live: false, needed: 0, quota: null }
         : await post<Estimate>("/api/estimate", JSON.parse(key)).catch(() => null);
-      if (current) setFound({ key, estimate });
+      if (!current) return;
+      setFound({ key, estimate });
+      setQuota(estimate?.quota ?? null);
     }, 350);
     return () => { current = false; clearTimeout(timer); };
   }, [key]);
@@ -89,12 +93,17 @@ export function SearchForm() {
   const s = (n: number) => `${n} search${n === 1 ? "" : "es"}`;
   const cost =
     !checked ? "Checking how many searches this uses…"
-    : !estimate ? "Couldn't check how many searches are left."
+    : !estimate ? `This will use up to ${s(dates.length)}. Couldn't check how many are left.`
     : !estimate.live ? "Live prices aren't set up yet, so this shows sample flights."
-    : `${estimate.needed ? `Uses ${s(estimate.needed)}` : "Uses no searches: these results are saved"}.${estimate.left === null ? "" : ` ${estimate.left} left this month.`}`;
+    : !estimate.needed ? "This uses no searches, because these results are already saved."
+    : `This will use ${s(estimate.needed)}.${estimate.quota ? ` You'll have ${Math.max(0, estimate.quota.left - estimate.needed)} left.` : ""}`;
+  const short = estimate?.quota && estimate.needed > estimate.quota.left
+    ? `This needs ${s(estimate.needed)}, but only ${estimate.quota.left} ${estimate.quota.left === 1 ? "is" : "are"} left${estimate.quota.renews ? ` until ${formatDate(estimate.quota.renews)}` : ""}. Some dates may not load.`
+    : null;
 
   return (
     <form onSubmit={search} className="space-y-7">
+      <SearchesLeft className="rounded-md bg-wash px-3 py-2" />
       <section className="space-y-3">
         <AirportPicker label="From" value={q.from} onChange={(from) => set({ from })} />
         <AirportPicker label="To" value={q.to} onChange={(to) => set({ to })} />
@@ -122,7 +131,9 @@ export function SearchForm() {
           {range && <input type="date" className="field" aria-label="Last departure date" min={q.departFrom} max={q.departFrom ? addDays(q.departFrom, 6) : undefined}
             value={q.departTo} onChange={(e) => set({ departTo: e.target.value })} />}
         </div>
-        {range && <p className="mt-2 text-sm text-soft">Up to 7 days. Each day uses one search.</p>}
+        {!NO_SERVER && dates.length > 0 && dates.length <= 7 && (
+          <p className="mt-2 text-sm text-soft">{range && "Up to 7 days. "}{dates.length === 1 ? "1 day uses 1 search." : `${dates.length} days use ${dates.length} searches.`}</p>
+        )}
       </fieldset>
 
       <BudgetSlider budget={q.budget} currency={q.currency} onChange={(budget, currency) => set({ budget, currency })} />
@@ -139,11 +150,14 @@ export function SearchForm() {
       </fieldset>
 
       <div className="space-y-2 border-t border-line pt-5">
+        {!progress && !sampleOnly && !problem && (
+          <p className={`rounded-md px-3 py-2 text-center font-semibold text-balance ${short ? "bg-lay-red" : "bg-sign/30"}`} aria-live="polite">{short ?? cost}</p>
+        )}
         <button type="submit" className="btn btn-dark min-h-14 w-full text-lg" disabled={(!!problem && !sampleOnly) || !!progress}>
           {progress ? `Checking prices, ${progress.done} of ${progress.total} ${progress.total === 1 ? "date" : "dates"} done…`
             : dates.length > 1 && !sampleOnly ? `Search ${formatDate(q.departFrom)} to ${formatDate(q.departTo)}` : sampleOnly ? "Show sample flights" : "Search flights"}
         </button>
-        <p className="text-center text-sm text-soft" aria-live="polite">{progress ? "This can take up to a minute." : NO_SERVER ? "This version shows sample flights. Pick airports and dates to get live Google Flights links." : problem ?? cost}</p>
+        <p className="text-center text-sm text-soft" aria-live="polite">{progress ? "This can take up to a minute." : NO_SERVER ? "This version shows sample flights. Pick airports and dates to get live Google Flights links." : problem ?? (sampleOnly ? cost : "")}</p>
         {!sampleOnly ? (
           <button type="button" className="min-h-11 w-full font-bold text-link underline" onClick={showSample}>Try it with sample flights</button>
         ) : !problem && (

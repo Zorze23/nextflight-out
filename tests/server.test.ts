@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { access, makeSession, passwordMatches } from "@/lib/server/auth";
 import { bagStatus, normalize } from "@/lib/server/normalize";
 import { placeFor } from "@/lib/server/places";
-import { searchDay } from "@/lib/server/serpapi";
+import { getQuota, searchDay } from "@/lib/server/serpapi";
 
 const itinerary = {
   flights: [
@@ -47,6 +47,14 @@ describe("searching", () => {
     vi.stubGlobal("fetch", async () => reply({ error: "Your account has run out of searches." }, 429));
     const old = await searchDay(["FLL", "MIA"], ["YYZ"], "2027-01-15");
     expect([old.state, old.flights.length, old.checkedAt]).toEqual(["old", 1, first.checkedAt]);
+  });
+  it("reads what's left and the reset date, and leaves out what SerpApi doesn't say", async () => {
+    vi.stubGlobal("fetch", async () => reply({ total_searches_left: 237, searches_per_month: 250, plan_renewal_date: "2027-01-30", api_key: "secret-key" }));
+    expect(await getQuota()).toEqual({ left: 237, monthly: 250, renews: "2027-01-30" });
+    vi.stubGlobal("fetch", async () => reply({ total_searches_left: 5, plan_renewal_date: null }));
+    expect(await getQuota()).toEqual({ left: 5, monthly: null, renews: null });
+    vi.stubGlobal("fetch", async () => reply({ error: "down" }, 500));
+    expect(await getQuota()).toBeNull();
   });
   it("reports a failure without leaking the key, and treats no results as empty", async () => {
     vi.stubGlobal("fetch", async () => { throw new Error("bad address ?api_key=secret-key"); });

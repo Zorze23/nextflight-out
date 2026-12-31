@@ -7,12 +7,14 @@ import {
   allFlights, countFilters, filterFlights, filtersFromQuery, NO_FILTERS, oldestCheck, sortFlights,
   type Filters, type Sort, type SortKey,
 } from "@/lib/flights";
+import { refreshQuota } from "@/lib/quota";
 import { setResults, useResults } from "@/lib/store";
 import { formatAge, formatCheckedAt, formatDate } from "@/lib/time";
 import type { ResultSet } from "@/lib/types";
 import { ExportBar } from "./ExportBar";
 import { FilterPanel } from "./FilterPanel";
 import { PhoneTable, WideTable } from "./FlightTable";
+import { SearchesLeft } from "./SearchesLeft";
 
 export function Results() {
   const results = useResults();
@@ -62,6 +64,7 @@ function Loaded({ results }: { results: ResultSet }) {
     const day = await fetchDay(query.from, query.to, date);
     setResults({ ...results, days: results.days.map((d) => (d.date === date ? day : d)) });
     setRetrying(null);
+    void refreshQuota();
   }
 
   const table = { flights: shown, rate, query, sort, onSort, picked, onPick, onPickAll, allPicked };
@@ -75,6 +78,7 @@ function Loaded({ results }: { results: ResultSet }) {
           {sample ? "Sample flights, not live prices." : checkedAt ? `Prices checked at ${formatCheckedAt(checkedAt)}.` : "No prices yet."}
           {!sample && rate === null && " The CAD rate isn't available right now."}
         </p>
+        {!sample && <SearchesLeft className="mt-1 text-sm" />}
       </div>
 
       {troubled.map((d) => (

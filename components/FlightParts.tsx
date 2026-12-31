@@ -4,6 +4,7 @@ import { useState } from "react";
 import { post } from "@/lib/client";
 import { googleFlightsUrl, layoverTone, money, toCad, type LayoverTone } from "@/lib/flights";
 import type { Booking } from "@/lib/server/serpapi";
+import { refreshQuota } from "@/lib/quota";
 import { formatMinutes } from "@/lib/time";
 import type { Flight, Layover, Query } from "@/lib/types";
 
@@ -50,6 +51,7 @@ export function BookingLinks({ flight: f }: { flight: Flight }) {
     } catch (e) {
       setState({ error: (e as Error).message });
     }
+    void refreshQuota();
   }
 
   return (
