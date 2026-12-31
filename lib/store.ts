@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { MultiSet, Query, ResultSet, TripSet } from "./types";
+import type { Checkout, MultiSet, Query, ResultSet, TripSet } from "./types";
 
 const QUERY = "nfo-query";
 
@@ -33,6 +33,7 @@ function tabStore<T>(key: string) {
 const results = tabStore<ResultSet>("nfo-results");
 const trips = tabStore<TripSet>("nfo-trips");
 const multi = tabStore<MultiSet>("nfo-multi");
+export const checkout = tabStore<Checkout>("nfo-checkout");
 
 // Only the latest search is kept, so "Results" always means one thing.
 export function setResults(next: ResultSet) { trips.set(null); multi.set(null); results.set(next); }
@@ -52,6 +53,7 @@ export function updateTrips(query: Query, part: Partial<TripSet>) {
 export const useResults = () => useSyncExternalStore<ResultSet | null | undefined>(results.subscribe, results.read, () => undefined);
 export const useTrips = () => useSyncExternalStore<TripSet | null | undefined>(trips.subscribe, trips.read, () => undefined);
 export const useMulti = () => useSyncExternalStore<MultiSet | null | undefined>(multi.subscribe, multi.read, () => undefined);
+export const useCheckout = () => useSyncExternalStore<Checkout | null | undefined>(checkout.subscribe, checkout.read, () => undefined);
 
 export function saveQuery(q: Query) {
   try { localStorage.setItem(QUERY, JSON.stringify(q)); } catch { /* fine without it */ }

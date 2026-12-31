@@ -1,20 +1,22 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { startCheckout } from "@/lib/checkout";
 import { fetchCalendar, fetchTrip } from "@/lib/client";
-import { tripLines, tripsPlainText, tripsWhatsappText } from "@/lib/export";
+import { stayText, tripLines, tripsPlainText, tripsWhatsappText } from "@/lib/export";
 import { googleTripUrl, money, toCad } from "@/lib/flights";
 import { refreshQuota } from "@/lib/quota";
 import { updateTrips, useTrips } from "@/lib/store";
 import { formatAge, formatCheckedAt, formatDate } from "@/lib/time";
-import { buildGrid, nightsThere, routesOf } from "@/lib/trips";
+import { buildGrid, routesOf } from "@/lib/trips";
 import type { Currency, Flight, Trip, TripCell, TripFlights, TripSet } from "@/lib/types";
 import { ExportBar } from "./ExportBar";
-import { BookingLinks } from "./FlightParts";
 import { FlightSummary, LegList } from "./LegList";
 import { PriceGrid } from "./PriceGrid";
 import { SearchesLeft } from "./SearchesLeft";
+import { TripChoice } from "./TripChoice";
 
 export const LINK = "min-h-11 font-bold text-link underline";
 
@@ -37,6 +39,12 @@ function Loaded({ trips }: { trips: TripSet }) {
   const update = (part: Partial<TripSet>) => updateTrips(q, part);
   const [busy, setBusy] = useState<string | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const router = useRouter();
+  const tick = (id: string) => setPicked((old) => {
+    const next = new Set(old);
+    if (!next.delete(id)) next.add(id);
+    return next;
+  });
 
   async function run(name: string, work: () => Promise<Partial<TripSet>>) {
     setBusy(name);
@@ -107,29 +115,23 @@ function Loaded({ trips }: { trips: TripSet }) {
           <Leg state={back} url={url} loading={busy === "back"} onRetry={() => loadBack(cell!, chosen)}>
             {(flights) => {
               const trip = (f: Flight): Trip => ({ going: chosen, back: f, priceUsd: f.priceUsd });
-              const ticked = flights.filter((f) => picked.has(f.id));
-              const sending = (ticked.length ? ticked : flights).map(trip);
+              const ticked = flights.filter((f) => picked.has(f.id)).map(trip);
               const info = { rate, checkedAt: back?.checkedAt ?? null, sample: false };
+              const book = (f: Flight) => {
+                startCheckout({
+                  kind: "round", query: q, rate, flights: [chosen, f], priceUsd: f.priceUsd, checkedAt: info.checkedAt, googleUrl: url,
+                  request: f.bookingToken ? { token: f.bookingToken, from: cell!.from, to: cell!.to, date: cell!.out, back: cell!.back } : null,
+                });
+                router.push("/book");
+              };
               return (
                 <>
                   <LegList flights={flights} query={q} rate={rate}>
-                    {(f) => (
-                      <>
-                        <label className="flex min-h-11 items-center gap-3 font-semibold">
-                          <input type="checkbox" checked={picked.has(f.id)} onChange={() => setPicked((old) => {
-                            const next = new Set(old);
-                            if (!next.delete(f.id)) next.add(f.id);
-                            return next;
-                          })} />
-                          Pick this trip, {nightsThere(trip(f))} night{nightsThere(trip(f)) === 1 ? "" : "s"} there
-                        </label>
-                        {picked.has(f.id) && <BookingLinks flight={f} going={chosen} />}
-                      </>
-                    )}
+                    {(f) => <TripChoice nights={stayText(chosen, f)} canBook={!!f.bookingToken} ticked={picked.has(f.id)} onTick={() => tick(f.id)} onChoose={() => book(f)} />}
                   </LegList>
-                  {flights.length > 0 && (
-                    <ExportBar count={sending.length} noun="trip" picked={ticked.length} hidden={0} info={info} onClear={() => setPicked(new Set())}
-                      whatsapp={() => tripsWhatsappText(sending, info)} plain={() => tripsPlainText(sending, info)} lines={() => tripLines(sending)} />
+                  {ticked.length > 0 && (
+                    <ExportBar count={ticked.length} noun="trip" picked={ticked.length} hidden={0} info={info} onClear={() => setPicked(new Set())}
+                      whatsapp={() => tripsWhatsappText(ticked, info)} plain={() => tripsPlainText(ticked, info)} lines={() => tripLines(ticked)} />
                   )}
                 </>
               );

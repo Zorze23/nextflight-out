@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { access, makeSession, passwordMatches } from "@/lib/server/auth";
 import { bagStatus, normalize } from "@/lib/server/normalize";
 import { placeFor } from "@/lib/server/places";
-import { getQuota, searchDay } from "@/lib/server/serpapi";
+import { getQuota, readOption, searchDay } from "@/lib/server/serpapi";
 
 const itinerary = {
   flights: [
@@ -64,6 +64,24 @@ describe("searching", () => {
     expect(JSON.stringify([failed, vi.mocked(console.error).mock.calls])).not.toContain("secret-key");
     vi.stubGlobal("fetch", async () => reply({ error: "Google hasn't returned any results for this query." }));
     expect(await searchDay(["FLL"], ["YOW"], "2027-01-15")).toMatchObject({ state: "live", flights: [] });
+  });
+});
+
+describe("booking options", () => {
+  const link = (u: string) => ({ url: `https://www.google.com/travel/clk/${u}`, post_data: "u=a%2Bb" });
+  it("gives one link when the seller has one for the whole trip", () => {
+    expect(readOption({ together: { book_with: "Air Canada", price: 593, option_title: "Basic", booking_request: link("f") } })).toEqual({
+      title: "Basic", priceUsd: 593,
+      links: [{ label: null, seller: "Air Canada", priceUsd: 593, url: link("f").url, fields: [["u", "a+b"]], phone: null }],
+    });
+  });
+  it("gives one link per ticket when they are sold separately", () => {
+    const o = readOption({ departing: { book_with: "Porter", price: 300, booking_request: link("a") }, returning: { book_with: "Flair", price: 250, booking_request: link("b") } })!;
+    expect([o.priceUsd, o.links.map((l) => l.label)]).toEqual([550, ["Flight going", "Flight back"]]);
+  });
+  it("never opens an unsafe link and skips empty options", () => {
+    expect(readOption({ together: { book_with: "X", booking_request: { url: "javascript:alert(1)" } } })!.links[0].url).toBeNull();
+    expect(readOption({})).toBeNull();
   });
 });
 

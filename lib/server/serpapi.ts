@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { googleFlightsUrl } from "@/lib/flights";
 import { isDate } from "@/lib/time";
-import type { CalendarRequest, CalendarResult, DatePrice, DayResult, Flight, MultiLeg, Quota, TripFlights } from "@/lib/types";
+import type { Booking, BookingLink, BookingOption, CalendarRequest, CalendarResult, DatePrice, DayResult, Flight, MultiLeg, Quota, TripFlights } from "@/lib/types";
 import { cacheGet, cacheSet } from "./cache";
 import { normalize, type RawItinerary } from "./normalize";
 import { placeFor } from "./places";
@@ -187,18 +187,38 @@ export async function getQuota(): Promise<Quota | null> {
   } catch { return null; }
 }
 
-export interface BookingOption {
-  seller: string;
-  priceUsd: number | null;
-  url: string | null;
-  /** Google's link has to be opened by sending these fields with it */
-  fields: [string, string][];
-  phone: string | null;
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
+
+interface RawTicket {
+  book_with?: string; price?: number; option_title?: string; booking_phone?: string;
+  booking_request?: { url?: string; post_data?: string };
 }
-export interface Booking { options: BookingOption[]; bags: string[] }
+
+function readTicket(t: RawTicket | undefined, label: string | null): BookingLink | null {
+  if (!t) return null;
+  const { url, post_data } = t.booking_request ?? {};
+  return {
+    label, seller: t.book_with ?? "Unknown seller",
+    priceUsd: typeof t.price === "number" ? t.price : null,
+    url: url?.startsWith("https://") ? url : null,
+    fields: post_data ? [...new URLSearchParams(post_data)] : [],
+    phone: typeof t.booking_phone === "string" ? t.booking_phone : null,
+  };
+}
+
+/** One link for everything when the seller has one, or one link per ticket when they are sold separately */
+export function readOption(o: { together?: RawTicket; departing?: RawTicket; returning?: RawTicket }): BookingOption | null {
+  const whole = readTicket(o.together, null);
+  const title = o.together?.option_title ?? null;
+  if (whole && (whole.url || whole.phone)) return { title, priceUsd: whole.priceUsd, links: [whole] };
+  const parts = [readTicket(o.departing, "Flight going"), readTicket(o.returning, "Flight back")].filter((t) => t !== null);
+  if (!parts.length) return whole && { title, priceUsd: whole.priceUsd, links: [whole] };
+  const sum = parts.reduce<number | null>((n, t) => (n === null || t.priceUsd === null ? null : n + t.priceUsd), 0);
+  return { title, priceUsd: whole?.priceUsd ?? sum, links: parts };
+}
 
 export async function findBooking(token: string, route: MultiLeg & { back: string | null } | MultiLeg[]): Promise<Booking> {
-  const key = `book:v1:${createHash("sha256").update(token).digest("hex")}`;
+  const key = `book:v2:${createHash("sha256").update(token).digest("hex")}`;
   const saved = await cacheGet<Booking>(key);
   if (saved) return saved;
   const body = await call("/search.json", {
@@ -209,20 +229,9 @@ export async function findBooking(token: string, route: MultiLeg & { back: strin
     }),
     currency: "USD", hl: "en", gl: "us", booking_token: token,
   });
-  const options: BookingOption[] = (body.booking_options ?? []).flatMap((o: Record<string, never>) => {
-    const t = o.together as Record<string, never> | undefined;
-    if (!t) return [];
-    const request = t.booking_request as { url?: string; post_data?: string } | undefined;
-    return [{
-      seller: String(t.book_with ?? "Unknown seller"),
-      priceUsd: typeof t.price === "number" ? t.price : null,
-      url: request?.url?.startsWith("https://") ? request.url : null,
-      fields: request?.post_data ? [...new URLSearchParams(request.post_data)] : [],
-      phone: typeof t.booking_phone === "string" ? t.booking_phone : null,
-    }];
-  });
-  const bags = body.baggage_prices?.together;
-  const booking = { options, bags: Array.isArray(bags) ? bags.filter((b: unknown) => typeof b === "string") : [] };
+  const options = (Array.isArray(body.booking_options) ? body.booking_options : []).map(readOption).filter((o: BookingOption | null) => o !== null);
+  const bags = body.baggage_prices ?? {};
+  const booking: Booking = { options, bags: [...new Set([bags.together, bags.departing, bags.returning].flatMap(strings))] };
   await cacheSet(key, booking, FRESH_MS / 1000);
   return booking;
 }

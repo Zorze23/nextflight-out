@@ -4,10 +4,11 @@ import { useState } from "react";
 import { copyText } from "@/lib/client";
 import { sheetText, type ExportInfo, type SheetLine } from "@/lib/export";
 
+/** Stays at the bottom of the screen on lists. Without `onClear` it is a normal section for a single trip. */
 export function ExportBar({ count, noun, whatsapp, plain, lines, picked, hidden, info, onClear }: {
   count: number; noun: "flight" | "trip";
   whatsapp: () => string; plain: () => string; lines: () => SheetLine[];
-  picked: number; hidden: number; info: ExportInfo; onClear: () => void;
+  picked: number; hidden: number; info: ExportInfo; onClear?: () => void;
 }) {
   const [note, setNote] = useState<{ text: string; link?: { label: string; href: string }; offerSheets?: boolean } | null>(null);
   const n = `${count} ${noun}${count === 1 ? "" : "s"}`;
@@ -50,7 +51,7 @@ export function ExportBar({ count, noun, whatsapp, plain, lines, picked, hidden,
   }
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-20 border-t-2 border-ink bg-white px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+    <div className={onClear ? "fixed inset-x-0 bottom-0 z-20 border-t-2 border-ink bg-white px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]" : "border-t border-line pt-3"}>
       <div className="mx-auto max-w-3xl">
         <div className="flex min-h-11 items-center justify-between gap-3 text-sm" aria-live="polite">
           {note ? (
@@ -59,7 +60,7 @@ export function ExportBar({ count, noun, whatsapp, plain, lines, picked, hidden,
                 {note.offerSheets && <button type="button" className="min-h-11 font-bold text-link underline" onClick={sheets}>Copy for Google Sheets</button>}</span>
               <button type="button" className="min-h-11 px-2 font-bold" aria-label="Dismiss message" onClick={() => setNote(null)}>×</button>
             </>
-          ) : picked ? (
+          ) : !onClear ? <h2 className="text-lg font-extrabold">Share this trip</h2> : picked ? (
             <>
               <span><b>{picked} picked</b>{hidden > 0 && `, ${hidden} hidden by filters`}</span>
               <button type="button" className="min-h-11 font-bold text-link underline" onClick={onClear}>Clear</button>
@@ -67,7 +68,7 @@ export function ExportBar({ count, noun, whatsapp, plain, lines, picked, hidden,
           ) : <span>Sending all {n} shown. Tick some to send only those.</span>}
         </div>
         <div className="flex gap-2">
-          <button type="button" className="btn btn-dark flex-1 px-2" disabled={!count} onClick={() => copy("whatsapp")}>Copy for WhatsApp</button>
+          <button type="button" className={`btn flex-1 px-2 ${onClear ? "btn-dark" : ""}`} disabled={!count} onClick={() => copy("whatsapp")}>Copy for WhatsApp</button>
           <button type="button" className="btn px-3" disabled={!count} onClick={() => copy("text")}>Text</button>
           <button type="button" className="btn px-3" disabled={!count} onClick={excel}>Excel</button>
         </div>

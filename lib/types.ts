@@ -149,3 +149,32 @@ export interface MultiSet {
   options: TripFlights | null;
 }
 export interface MultiTrip { flights: Flight[]; priceUsd: number | null; url: string }
+
+export interface BookingLink {
+  /** Which flight this is for, when each has its own ticket */
+  label: string | null;
+  seller: string;
+  priceUsd: number | null;
+  url: string | null;
+  /** Google's link has to be opened by sending these fields with it */
+  fields: [string, string][];
+  phone: string | null;
+}
+/** One way to buy the trip: a single link, or one per ticket */
+export interface BookingOption { title: string | null; priceUsd: number | null; links: BookingLink[] }
+export interface Booking { options: BookingOption[]; bags: string[] }
+
+/** The trip on the booking page */
+export interface Checkout {
+  kind: "round" | "multi";
+  query: Query;
+  rate: number | null;
+  flights: Flight[];
+  priceUsd: number | null;
+  checkedAt: string | null;
+  googleUrl: string;
+  /** What /api/booking needs, or null if Google gave no way to look up sellers */
+  request: Record<string, unknown> | null;
+  booking: Booking | null;
+  error: string | null;
+}

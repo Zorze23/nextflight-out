@@ -2,11 +2,10 @@
 
 import { useState } from "react";
 import { post } from "@/lib/client";
-import { googleFlightsUrl, googleTripUrl, layoverTone, money, toCad, type LayoverTone } from "@/lib/flights";
-import type { Booking } from "@/lib/server/serpapi";
+import { googleFlightsUrl, layoverTone, money, toCad, type LayoverTone } from "@/lib/flights";
 import { refreshQuota } from "@/lib/quota";
 import { formatMinutes } from "@/lib/time";
-import type { Flight, Layover, MultiLeg, Query } from "@/lib/types";
+import type { Booking, BookingLink, Flight, Layover, Query } from "@/lib/types";
 
 const TONE: Record<LayoverTone, string> = {
   red: "bg-lay-red", yellow: "bg-lay-yellow", green: "bg-lay-green", blue: "bg-lay-blue",
@@ -40,18 +39,30 @@ export function bagNote(f: Flight, q: Query): string | null {
   return notes.join(" · ") || null;
 }
 
-/** For round trips, `flight` is the flight back and `going` the one there. For multi-city it is the last flight. Google books the whole trip together. */
-export function BookingLinks({ flight: f, going, multi }: {
-  flight: Flight; going?: Flight; multi?: { legs: MultiLeg[]; url: string };
-}) {
+/** One ticket: a button that opens the seller, or how to reach them */
+export function SellerButton({ link: l, main = false, name }: { link: BookingLink; main?: boolean; name: string }) {
+  if (l.url) {
+    return (
+      <form action={l.url} method="POST" target="_blank" rel="noopener">
+        {l.fields.map(([k, v], i) => <input key={i} type="hidden" name={k} value={v} />)}
+        <button className={`btn w-full ${main ? "btn-dark" : ""}`}>{name}</button>
+      </form>
+    );
+  }
+  return l.phone
+    ? <a className="btn w-full" href={`tel:${l.phone.replace(/[^+\d]/g, "")}`}>Call {l.seller}: {l.phone}</a>
+    : <p className="text-sm">{l.seller}: Check airline</p>;
+}
+
+/** Booking links for a one-way flight, shown in the list */
+export function BookingLinks({ flight: f }: { flight: Flight }) {
   const [state, setState] = useState<Booking | "loading" | { error: string } | null>(null);
-  const first = going ?? f;
-  const from = first.depart.place.iata, to = first.arrive.place.iata, back = going ? f.depart.date : null;
+  const from = f.depart.place.iata, to = f.arrive.place.iata;
 
   async function find() {
     setState("loading");
     try {
-      setState(await post<Booking>("/api/booking", { token: f.bookingToken, ...(multi ? { legs: multi.legs } : { from, to, date: first.depart.date, back }) }));
+      setState(await post<Booking>("/api/booking", { token: f.bookingToken, from, to, date: f.depart.date }));
     } catch (e) {
       setState({ error: (e as Error).message });
     }
@@ -61,7 +72,7 @@ export function BookingLinks({ flight: f, going, multi }: {
   return (
     <div className="space-y-2">
       <a className="inline-flex min-h-11 items-center font-bold text-link underline" target="_blank" rel="noreferrer"
-        href={multi ? multi.url : back ? googleTripUrl(from, to, first.depart.date, back) : googleFlightsUrl([from], [to], f.depart.date)}>Open in Google Flights</a>
+        href={googleFlightsUrl([from], [to], f.depart.date)}>Open in Google Flights</a>
       {f.bookingToken && (state === null || state === "loading") && (
         <button type="button" className="btn block text-sm" disabled={state === "loading"} onClick={find}>
           {state === "loading" ? "Finding links…" : "Get booking links (1 search)"}
@@ -71,19 +82,12 @@ export function BookingLinks({ flight: f, going, multi }: {
         <p className="text-sm" role="alert">{state.error} <button type="button" className="min-h-11 font-bold text-link underline" onClick={find}>Try again</button></p>
       )}
       {state && typeof state === "object" && "options" in state && (
-        <div className="space-y-2">
-          {!state.options.length && <p className="text-sm">No booking links came back. Use Google Flights instead.</p>}
-          {state.options.map((o, i) => (
-            <div key={i}>
-              {o.url ? (
-                <form action={o.url} method="POST" target="_blank" rel="noopener">
-                  {o.fields.map(([k, v], j) => <input key={j} type="hidden" name={k} value={v} />)}
-                  <button className="btn text-sm">{o.seller}{o.priceUsd !== null && `, ${money(o.priceUsd)} USD`}</button>
-                </form>
-              ) : <p className="text-sm">{o.seller}: {o.phone ? `call ${o.phone}` : "Check airline"}</p>}
-            </div>
+        <div className="space-y-2 text-sm">
+          {!state.options.length && <p>No booking links came back. Use Google Flights instead.</p>}
+          {state.options.flatMap((o) => o.links).map((l, i) => (
+            <SellerButton key={i} link={l} name={`${l.seller}${l.priceUsd === null ? "" : `, ${money(l.priceUsd)} USD`}`} />
           ))}
-          {state.bags.length > 0 && <p className="text-sm">Bags: {state.bags.join(", ")}</p>}
+          {state.bags.length > 0 && <p>Bags: {state.bags.join(", ")}</p>}
         </div>
       )}
     </div>

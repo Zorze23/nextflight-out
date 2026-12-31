@@ -42,7 +42,8 @@ The site refuses to open online if the key is set without a password.
 - Sorting, filtering and exporting happen on your phone and use no searches.
 - Round trips first show a grid of prices by departure day and trip length. That uses one search per trip length, or per departure day if there are fewer, for each route (3 routes at most). Seeing the flights going and the flights back uses one more each.
 - Multi-city trips first compare dates by adding up one-way prices, with one search per flight. Picking the real flights then uses one search each. If only one set of dates is possible, the first part is skipped.
-- **Get booking links** uses one search per flight, so it only runs when you tap it.
+- Choosing a round trip or multi-city trip opens a booking page and uses one search to find sellers. Each seller has one link for the whole trip, or one per ticket if they are sold separately.
+- On one-way flights, **Get booking links** uses one search per flight, so it only runs when you tap it.
 - If a date fails, the others still show. If there is an older saved copy, you see it with its age.
 - Missing details show as "Check airline". Nothing is guessed.
 

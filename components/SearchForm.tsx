@@ -75,8 +75,8 @@ export function SearchForm() {
   const plan = problem ? [] : round ? planCalendar(q) : multi ? planMulti(q) : [];
   const fixed = multi && !problem ? fixedDates(q) : null;
   const uses = fixed ? 1 : round || multi ? plan.length : dates.length;
-  // Searches after this one, if they go on to pick every flight
-  const later = round ? 2 : fixed ? fixed.length - 1 : multi ? q.path.length - 1 : 0;
+  // Searches after this one, if they pick every flight and open the booking page
+  const later = round ? 3 : fixed ? fixed.length : multi ? q.path.length : 0;
   const key = problem ? "" : JSON.stringify(fixed ? { legs: legsFor(q, fixed) } : round || multi ? { calendars: plan } : { from: q.from, to: q.to, dates });
   useEffect(() => {
     if (!key) return;
@@ -146,8 +146,8 @@ export function SearchForm() {
   const until = estimate?.quota?.renews ? ` until ${formatDate(estimate.quota.renews)}` : "";
   const cost =
     !checked ? "Checking how many searches this uses…"
-    : !estimate ? `Uses up to ${s(uses)}${later ? ` now, ${uses + later} if you pick ${multi ? "every" : "a"} flight` : ""}.`
-    : later ? `Uses ${estimate.needed ? s(estimate.needed) : "no searches"} now, ${estimate.needed + later} if you pick ${multi ? "every" : "a"} flight.`
+    : !estimate ? `Uses up to ${s(uses)}${later ? ` now, ${uses + later} if you go on to book` : ""}.`
+    : later ? `Uses ${estimate.needed ? s(estimate.needed) : "no searches"} now, ${estimate.needed + later} if you go on to book.`
     : estimate.needed ? `Uses ${s(estimate.needed)}.`
     : "Uses no searches. These results are saved.";
   const left = !checked ? null
