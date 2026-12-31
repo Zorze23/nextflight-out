@@ -37,6 +37,8 @@ function Loaded({ trip }: { trip: Checkout }) {
   const names = flights.map((_, i) => (round ? ["Flight going", "Flight back"][i] : `Flight ${i + 1}`));
   const all = round ? "both flights" : `all ${flights.length} flights`;
   const best = bestSeller(booking?.options ?? []);
+  // We can't check that Google's page opened, so without a seller's site the single flights stay as a backup.
+  const backup = !looking && !best?.links.every((l) => l.url);
 
   const info = { checkedAt: trip.checkedAt, sample: false, travellers: who };
   const share = round
@@ -110,10 +112,10 @@ function Loaded({ trip }: { trip: Checkout }) {
 
       <section className="space-y-2">
         <h2 className="text-lg font-extrabold">Or use Google Flights</h2>
-        <p className="text-sm text-soft">Buying flights separately can change the price, and if one is delayed, the other airline may not help.</p>
+        {backup && <p className="text-sm text-soft">Buying flights separately can change the price, and if one is delayed, the other airline may not help.</p>}
         <ul>
           <li><a className={`${LINK} inline-flex items-center`} target="_blank" rel="noreferrer" href={googleUrl}>{round ? "Both flights together" : `All ${flights.length} flights together`}</a></li>
-          {flights.map((f, i) => (
+          {backup && flights.map((f, i) => (
             <li key={i}><a className={`${LINK} inline-flex items-center`} target="_blank" rel="noreferrer"
               href={googleFlightsUrl([f.depart.place.iata], [f.arrive.place.iata], f.depart.date, who)}>{names[i]}: {f.depart.place.iata} → {f.arrive.place.iata}, {formatDate(f.depart.date)}</a></li>
           ))}
