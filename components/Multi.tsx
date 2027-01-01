@@ -69,7 +69,7 @@ function Loaded({ trip }: { trip: MultiSet }) {
   }
 
   return (
-    <div className="mx-auto max-w-3xl pb-44">
+    <div className="mx-auto max-w-6xl pb-44 md:pt-4">
       <div className="px-4 pt-5 pb-3">
         <h1 className="text-xl leading-snug font-extrabold">{q.path.join(" → ")}</h1>
         <p>Multi-city, {q.path.length - 1} flights{dates && `, ${formatDate(dates[0])} to ${formatDate(dates.at(-1)!)}`}</p>
@@ -91,7 +91,7 @@ function Loaded({ trip }: { trip: MultiSet }) {
                     <h2 className="font-extrabold">Flight {i + 1}</h2>
                     <button type="button" className={LINK} disabled={busy} aria-label={`Change flight ${i + 1}`} onClick={() => go({ dates, chosen: chosen.slice(0, i) })}>Change (1 search)</button>
                   </div>
-                  <FlightSummary flight={f} query={q} hidePrice />
+                  <FlightSummary flight={f} query={q} hidePrice wide />
                 </li>
               ))}
             </ol>
@@ -162,16 +162,16 @@ function DateStep({ trip, busy, run, onPick }: {
           </div>
           <ol className="border-t border-line">
             {sets.slice(0, count).map((s) => (
-              <li key={s.dates.join()} className="space-y-2 border-b border-line px-4 py-3">
-                <div className="flex items-start justify-between gap-3">
-                  <ul className="text-sm">
+              <li key={s.dates.join()} className="space-y-2 border-b border-line px-4 py-3 lg:flex lg:items-center lg:gap-8 lg:space-y-0 lg:py-4">
+                <div className="flex items-start justify-between gap-3 lg:flex-1 lg:items-center">
+                  <ul className="text-sm lg:flex lg:flex-wrap lg:gap-x-8">
                     {s.dates.map((d, i) => (
                       <li key={i}><b>{formatDate(d)}</b> {q.path[i]} → {q.path[i + 1]} <span className="text-soft">{money(s.prices[i])}</span></li>
                     ))}
                   </ul>
                   <p className="flex-none text-right"><b className="block text-lg leading-tight">{money(s.total)}</b><span className="text-sm text-soft">{CURRENCY}</span>{eachPrice(s.total, travellersOf(q)) && <span className="block text-sm">{eachPrice(s.total, travellersOf(q))}</span>}</p>
                 </div>
-                <button type="button" className="btn w-full text-sm" disabled={busy} onClick={() => onPick(s.dates)}>See flights (1 search)</button>
+                <button type="button" className="btn w-full text-sm lg:w-64" disabled={busy} onClick={() => onPick(s.dates)}>See flights (1 search)</button>
               </li>
             ))}
           </ol>

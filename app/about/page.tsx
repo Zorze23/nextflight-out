@@ -4,7 +4,7 @@ export const metadata: Metadata = { title: "About" };
 
 export default function About() {
   return (
-    <main className="mx-auto max-w-lg space-y-8 px-4 py-6 leading-relaxed [&_h2]:mb-2 [&_h2]:text-lg [&_h2]:font-extrabold">
+    <main className="mx-auto max-w-lg space-y-8 lg:max-w-2xl lg:py-10 px-4 py-6 leading-relaxed [&_h2]:mb-2 [&_h2]:text-lg [&_h2]:font-extrabold">
       <section>
         <h1 className="mb-3 text-2xl font-extrabold">Why I built this</h1>
         <p>When you miss a flight or need to leave soon, the best option might be from another airport or to a nearby city. Comparing them all by hand is a mess. NextFlight Out puts every option in one list that you can sort, filter and send on WhatsApp.</p>

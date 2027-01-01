@@ -169,11 +169,11 @@ function Form() {
   const maxDate = q.departFrom ? addDays(q.departFrom, maxDates - 1) : undefined;
 
   return (
-    <form onSubmit={search} className="space-y-7">
+    <form onSubmit={search} className="space-y-7 md:grid md:grid-cols-6 md:items-start md:gap-x-6 md:gap-y-9 md:space-y-0 md:rounded-lg md:border md:border-line md:p-6 md:*:min-w-0 xl:gap-x-10 xl:p-8">
       {!NO_SERVER && (
-        <fieldset>
+        <fieldset className="md:col-span-6">
           <legend className="sr-only">Trip type</legend>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 gap-2 md:max-w-md">
             {([["oneway", "One way"], ["round", "Round trip"], ["multi", "Multi-city"]] as const).map(([v, label]) => (
               <label key={v} className="choice justify-center px-1 text-center">
                 <input type="radio" className="sr-only" checked={q.trip === v} onChange={() => chooseTrip(v)} />{label}
@@ -183,8 +183,8 @@ function Form() {
         </fieldset>
       )}
 
-      {multi ? <MultiFields query={q} set={set} /> : (
-      <section className="space-y-3">
+      {multi ? <div className="md:col-span-3"><MultiFields query={q} set={set} /></div> : (
+      <section className="space-y-3 md:col-span-6 md:grid md:grid-cols-2 md:gap-x-6 md:gap-y-2 md:space-y-0 xl:gap-x-10">
         <AirportPicker label="From" value={q.from} onChange={(from) => set({ from })} />
         <AirportPicker label="To" value={q.to} onChange={(to) => set({ to })} />
         {!q.from.length && !q.to.length && (
@@ -196,13 +196,15 @@ function Form() {
       </section>
       )}
 
+      {/* Multi-city stacks these beside the cities. The others put them side by side. */}
+      <div className={`space-y-7 ${multi ? "md:col-span-3" : `md:contents md:*:col-span-3 ${round ? "lg:*:col-span-2" : ""}`}`}>
       <fieldset>
         <legend className="mb-2 font-bold">{multi ? "Leaving" : "Departure"}</legend>
         <div className="mb-3 flex gap-2">
           <label className="choice"><input type="radio" className="sr-only" checked={!range} onChange={() => { setRange(false); set({ departTo: q.departFrom }); }} />One date</label>
           <label className="choice"><input type="radio" className="sr-only" checked={range} onChange={() => setRange(true)} />Date range</label>
         </div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-3 lg:max-xl:gap-2 lg:max-xl:*:px-2">
           <input type="date" className="field" aria-label={range ? "First departure date" : "Departure date"} min={now} value={q.departFrom}
             onChange={(e) => {
               const d = e.target.value;
@@ -220,11 +222,12 @@ function Form() {
       {round && <ReturnFields query={q} set={set} />}
 
       <TravellersPicker value={q.travellers} onChange={(travellers) => set({ travellers, budget: scaleBudget(q.budget, q.travellers, travellers) })} />
+      </div>
 
-      <BudgetSlider seats={seatsOf(q.travellers)} budget={q.budget} onChange={(budget) => set({ budget })} />
-      <StopsChoice label={multi || round ? "Maximum stops per flight" : undefined} value={q.maxStops} onChange={(maxStops) => set({ maxStops })} />
+      <div className="md:col-span-3 lg:col-span-2"><BudgetSlider seats={seatsOf(q.travellers)} budget={q.budget} onChange={(budget) => set({ budget })} /></div>
+      <div className="md:col-span-3 lg:col-span-2"><StopsChoice label={multi || round ? "Maximum stops per flight" : undefined} value={q.maxStops} onChange={(maxStops) => set({ maxStops })} /></div>
 
-      <fieldset>
+      <fieldset className="md:col-span-3 lg:col-span-2">
         <legend className="mb-2 font-bold">Bags you&apos;re bringing</legend>
         <div className="flex flex-wrap gap-x-6">
           <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked disabled />Personal item</label>
@@ -234,19 +237,19 @@ function Form() {
         {(q.carryOn || q.checkedBag) && <p className="text-sm text-soft">Flights stay in the list, with a note when the price may not cover your bags.</p>}
       </fieldset>
 
-      <div className="space-y-2 border-t border-line pt-5">
+      <div className="space-y-2 border-t border-line pt-5 md:col-span-6 md:pt-8 md:*:mx-auto md:*:max-w-lg">
         {!progress && !sampleOnly && !problem && (
           <p className={`rounded-md px-3 py-2 text-center font-semibold text-balance ${short ? "bg-lay-red" : "bg-brand-soft"}`} aria-live="polite">{short ?? cost}
             {!short && left && <span className="block text-sm font-normal">{left}</span>}
           </p>
         )}
-        <button type="submit" className="btn btn-dark min-h-14 w-full text-lg" disabled={(!!problem && !sampleOnly) || !!progress}>
+        <button type="submit" className="btn btn-dark min-h-14 w-full text-lg md:flex" disabled={(!!problem && !sampleOnly) || !!progress}>
           {progress ? `Checking prices, ${progress.done} of ${progress.total}${round || multi ? "" : progress.total === 1 ? " date" : " dates"} done…`
             : dates.length > 1 && !sampleOnly && !round && !multi ? `Search ${formatDate(q.departFrom)} to ${formatDate(q.departTo)}` : sampleOnly ? "Show sample flights" : fixed ? "Find flights" : multi ? "Compare dates" : round ? "Compare trip prices" : "Search flights"}
         </button>
         <p className="text-center text-sm text-soft" aria-live="polite">{progress ? "This can take up to a minute." : NO_SERVER ? "This version shows sample flights. Pick airports and dates to get live Google Flights links." : problem ?? (sampleOnly ? cost : "")}</p>
         {!sampleOnly ? (
-          <button type="button" className="min-h-11 w-full font-bold text-link underline" onClick={showSample}>Try it with sample flights</button>
+          <button type="button" className="block min-h-11 w-full font-bold text-link underline" onClick={showSample}>Try it with sample flights</button>
         ) : !problem && (
           <div className="flex flex-col items-center">
             {dates.map((d) => (

@@ -46,8 +46,8 @@ function Loaded({ trip }: { trip: Checkout }) {
     : (() => { const t = [{ flights, price, url: googleUrl }]; return { whatsapp: () => multiWhatsappText(t, info), plain: () => multiPlainText(t, info), lines: () => multiLines(t) }; })();
 
   return (
-    <div className="mx-auto max-w-lg space-y-6 px-4 pt-5 pb-12">
-      <div>
+    <div className="mx-auto max-w-lg space-y-6 px-4 pt-5 pb-12 md:grid md:max-w-5xl md:grid-cols-2 md:items-start md:gap-x-8 md:space-y-0 md:gap-y-6 md:pt-10 lg:gap-x-12">
+      <div className="md:col-span-2">
         <Link href={round ? "/trips" : "/multi"} className={`${LINK} inline-flex items-center`}>Back to flights</Link>
         <h1 className="text-2xl font-extrabold">Review and book</h1>
       </div>
@@ -76,6 +76,7 @@ function Loaded({ trip }: { trip: Checkout }) {
         </div>
       </section>
 
+      <div className="space-y-6">
       <section className="space-y-3" aria-live="polite">
         <h2 className="text-lg font-extrabold">Book {all}</h2>
         {looking && <p>Finding the cheapest seller… This can take up to a minute.</p>}
@@ -123,6 +124,7 @@ function Loaded({ trip }: { trip: Checkout }) {
       </section>
 
       <ExportBar count={1} noun="trip" picked={0} hidden={0} info={info} {...share} />
+      </div>
     </div>
   );
 }

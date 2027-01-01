@@ -30,8 +30,8 @@ export function ReturnFields({ query: q, set }: { query: Query; set: (part: Part
 
       {q.stay === "length" ? (
         <>
-          <div className="flex items-center gap-2">
-            <select className="field w-24" aria-label="Shortest trip in days" value={q.minDays}
+          <div className="flex flex-wrap items-center gap-2">
+            <select className="field w-24 lg:max-xl:w-18" aria-label="Shortest trip in days" value={q.minDays}
               onChange={(e) => {
                 const min = Number(e.target.value);
                 set({ minDays: min, maxDays: Math.min(Math.max(q.maxDays, min), min + MAX_STAY_SPAN - 1) });
@@ -39,7 +39,7 @@ export function ReturnFields({ query: q, set }: { query: Query; set: (part: Part
               {DAYS.map((d) => <option key={d}>{d}</option>)}
             </select>
             to
-            <select className="field w-24" aria-label="Longest trip in days" value={q.maxDays} onChange={(e) => set({ maxDays: Number(e.target.value) })}>
+            <select className="field w-24 lg:max-xl:w-18" aria-label="Longest trip in days" value={q.maxDays} onChange={(e) => set({ maxDays: Number(e.target.value) })}>
               {DAYS.filter((d) => d >= q.minDays && d < q.minDays + MAX_STAY_SPAN).map((d) => <option key={d}>{d}</option>)}
             </select>
             days away
@@ -57,7 +57,7 @@ export function ReturnFields({ query: q, set }: { query: Query; set: (part: Part
             <label className="choice text-sm"><input type="radio" className="sr-only" checked={!range} onChange={() => { setRange(false); set({ returnTo: q.returnFrom }); }} />One date</label>
             <label className="choice text-sm"><input type="radio" className="sr-only" checked={range} onChange={() => setRange(true)} />Date range</label>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3 lg:max-xl:gap-2 lg:max-xl:*:px-2">
             <input type="date" className="field" aria-label={range ? "First return date" : "Return date"} min={earliest} value={q.returnFrom}
               onChange={(e) => {
                 const d = e.target.value;

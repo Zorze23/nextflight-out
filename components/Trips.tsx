@@ -73,7 +73,7 @@ function Loaded({ trips }: { trips: TripSet }) {
   const checks = [...(step === 1 ? calendars : []), step === 2 ? going : null, step === 3 ? back : null].map((x) => x?.checkedAt).filter((t) => !!t).sort();
 
   return (
-    <div className="mx-auto max-w-3xl pb-44">
+    <div className="mx-auto max-w-6xl pb-44 md:pt-4">
       <div className="px-4 pt-5 pb-3">
         <h1 className="text-xl leading-snug font-extrabold">{heading}</h1>
         <p>Round trip. {dates}</p>
@@ -111,7 +111,7 @@ function Loaded({ trips }: { trips: TripSet }) {
         <>
           <div className="mx-4 rounded-md bg-brand-soft p-3">
             <h2 className="mb-1 font-extrabold">Going</h2>
-            <FlightSummary flight={chosen} query={q} hidePrice />
+            <FlightSummary flight={chosen} query={q} hidePrice wide />
           </div>
           <h2 className="px-4 pt-5 text-lg font-extrabold">2. Pick your flight back</h2>
           <p className="px-4 text-sm text-soft">Prices are the total for both flights.</p>
@@ -220,9 +220,9 @@ function PriceStep({ trips, busy, run, onSee }: {
 
       {cell && (
         <div className="fixed inset-x-0 bottom-0 z-20 border-t-2 border-ink bg-white px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-          <div className="mx-auto max-w-3xl space-y-2" aria-live="polite">
+          <div className="mx-auto max-w-3xl space-y-2 lg:flex lg:max-w-6xl lg:items-center lg:justify-between lg:gap-8 lg:space-y-0 lg:px-4" aria-live="polite">
             <p><b>{formatDate(cell.out)} to {formatDate(cell.back)}</b>, {cell.from} → {cell.to}, from {price(cell)}</p>
-            <button type="button" className="btn btn-dark w-full" disabled={busy !== null} onClick={() => onSee(cell)}>See flights (1 search)</button>
+            <button type="button" className="btn btn-dark w-full lg:w-72" disabled={busy !== null} onClick={() => onSee(cell)}>See flights (1 search)</button>
           </div>
         </div>
       )}
