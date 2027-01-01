@@ -70,7 +70,7 @@ export function AirportPicker({ label, value, onChange, max = MAX_AIRPORTS }: {
     <div>
       <button type="button" onClick={open} className="field flex items-center justify-between gap-3 text-left" aria-label={`${label}: ${value.join(", ") || "choose airports"}`}>
         <span className="font-bold">{label}</span>
-        <span className={`min-w-0 text-right ${value.length ? "font-bold" : "text-soft"}`}>{value.join(", ") || "Choose airports"}</span>
+        <span className={`min-w-0 text-right ${value.length ? "font-bold" : "text-soft"}`}>{value.join(", ") || (single ? "Choose an airport" : "Choose airports")}</span>
       </button>
 
       <dialog ref={dialog} aria-label={`${label} airports`} onClose={() => setText("")}

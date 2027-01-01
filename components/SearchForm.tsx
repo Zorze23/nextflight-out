@@ -183,7 +183,7 @@ function Form() {
         </fieldset>
       )}
 
-      {multi ? <div className="md:col-span-3"><MultiFields query={q} set={set} /></div> : (
+      {multi ? <div className="md:col-span-6"><MultiFields query={q} set={set} /></div> : (
       <section className="space-y-3 md:col-span-6 md:grid md:grid-cols-2 md:gap-x-6 md:gap-y-2 md:space-y-0 xl:gap-x-10">
         <AirportPicker label="From" value={q.from} onChange={(from) => set({ from })} />
         <AirportPicker label="To" value={q.to} onChange={(to) => set({ to })} />
@@ -196,8 +196,7 @@ function Form() {
       </section>
       )}
 
-      {/* Multi-city stacks these beside the cities. The others put them side by side. */}
-      <div className={`space-y-7 ${multi ? "md:col-span-3" : `md:contents md:*:col-span-3 ${round ? "lg:*:col-span-2" : ""}`}`}>
+      <div className={`space-y-7 md:contents md:*:col-span-3 ${round ? "lg:*:col-span-2" : ""}`}>
       <fieldset>
         <legend className="mb-2 font-bold">{multi ? "Leaving" : "Departure"}</legend>
         <div className="mb-3 flex gap-2">
