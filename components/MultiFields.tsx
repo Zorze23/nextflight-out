@@ -1,6 +1,7 @@
 "use client";
 
-import { MAX_STOPS } from "@/lib/multi";
+import { MAX_AIRPORTS } from "@/lib/airports";
+import { codesOf, MAX_STOPS } from "@/lib/multi";
 import { MAX_STAY_SPAN } from "@/lib/trips";
 import type { Query, Stay } from "@/lib/types";
 import { AirportPicker } from "./AirportPicker";
@@ -12,14 +13,14 @@ export function MultiFields({ query: q, set }: { query: Query; set: (part: Parti
   const stops = q.path.slice(1, -1);
   const last = q.path.length - 1;
   const setAirport = (i: number, v: string[]) => {
-    const path = q.path.with(i, v[0] ?? "");
+    const path = q.path.with(i, v.join(","));
     // Most trips end where they started, so fill that in until it is changed.
     if (i === 0 && (q.path[last] === "" || q.path[last] === q.path[0])) path[last] = path[0];
     set({ path });
   };
   const setStay = (i: number, s: Stay) => set({ stays: q.stays.with(i, s) });
   const picker = (i: number, label: string) =>
-    <AirportPicker label={label} max={1} value={q.path[i] ? [q.path[i]] : []} onChange={(v) => setAirport(i, v)} />;
+    <AirportPicker label={label} max={i === 0 || i === last ? MAX_AIRPORTS : 1} value={codesOf(q.path[i])} onChange={(v) => setAirport(i, v)} />;
 
   /** Swaps city n with the one before it, days included */
   function moveUp(n: number) {

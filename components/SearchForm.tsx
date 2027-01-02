@@ -2,10 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { MAX_AIRPORTS } from "@/lib/airports";
 import { fetchCalendar, fetchDay, fetchMulti, post } from "@/lib/client";
 import { googleFlightsUrl } from "@/lib/flights";
 import { setQuota } from "@/lib/quota";
-import { fixedDates, legsFor, planMulti, windows } from "@/lib/multi";
+import { codesOf, fixedDates, legsFor, planMulti, windows } from "@/lib/multi";
 import { SAMPLE_RESULT } from "@/lib/sample";
 import { loadQuery, saveQuery, setMulti, setResults, setTrips, useFresh } from "@/lib/store";
 import { addDays, dateRange, formatDate, today } from "@/lib/time";
@@ -61,10 +62,10 @@ function Form() {
   const routes = routesOf(q).length;
   const lastReturn = q.stay === "length" ? (q.departTo ? addDays(q.departTo, q.maxDays) : "") : q.returnTo;
   const missing = q.path.indexOf("");
-  const repeat = q.path.findIndex((a, k) => k > 0 && a !== "" && a === q.path[k - 1]);
+  const repeat = q.path.flatMap((a, k) => (k ? codesOf(a).filter((c) => codesOf(q.path[k - 1]).includes(c)) : []))[0];
   const problem =
     multi && missing >= 0 ? (missing === 0 ? "Choose where you start." : missing === q.path.length - 1 ? "Choose where you end." : `Choose city ${missing}.`)
-    : multi && repeat > 0 ? `${q.path[repeat]} comes twice in a row.`
+    : multi && repeat ? `${repeat} comes twice in a row.`
     : !multi && !q.from.length ? "Choose where you're leaving from."
     : !multi && !q.to.length ? "Choose where you're going."
     : !multi && overlap.length ? `${overlap.join(", ")} is in both From and To.`
@@ -163,9 +164,11 @@ function Form() {
   function chooseTrip(trip: Query["trip"]) {
     // Carry over airports already picked, the first time multi-city is opened.
     const empty = q.path.every((a) => !a);
-    const from = q.from[0] ?? "";
+    const from = q.from.join(",");
     set(trip === "multi" && empty ? { trip, path: [from, q.to[0] ?? "", "", from] } : { trip });
   }
+  /** A round trip compares a few routes, so ticking a group shouldn't pick more airports than that allows. */
+  const groupMax = (other: string[]) => (round ? Math.max(1, Math.floor(MAX_ROUTES / Math.max(1, other.length))) : MAX_AIRPORTS);
   const maxDate = q.departFrom ? addDays(q.departFrom, maxDates - 1) : undefined;
 
   return (
@@ -185,8 +188,8 @@ function Form() {
 
       {multi ? <div className="md:col-span-6"><MultiFields query={q} set={set} /></div> : (
       <section className="space-y-3 md:col-span-6 md:grid md:grid-cols-2 md:gap-x-6 md:gap-y-2 md:space-y-0 xl:gap-x-10">
-        <AirportPicker label="From" value={q.from} onChange={(from) => set({ from })} />
-        <AirportPicker label="To" value={q.to} onChange={(to) => set({ to })} />
+        <AirportPicker label="From" groupMax={groupMax(q.to)} value={q.from} onChange={(from) => set({ from })} />
+        <AirportPicker label="To" groupMax={groupMax(q.from)} value={q.to} onChange={(to) => set({ to })} />
         {!q.from.length && !q.to.length && (
           <button type="button" className="min-h-11 text-left font-bold text-link underline"
             onClick={() => set({ from: ["FLL", "MIA"], to: ["YYZ", "YTZ", "YOW", "YUL"] })}>

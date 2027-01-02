@@ -65,7 +65,7 @@ export interface Query {
   maxDays: number;
   returnFrom: string;
   returnTo: string;
-  /** Multi-city: the airports in order, start and end included. "" means not chosen yet. */
+  /** Multi-city: the airports in order, start and end included. "" means not chosen yet, "FLL,MIA" means either one. */
   path: string[];
   /** Multi-city: days between flights at each stop, so one fewer than there are flights */
   stays: Stay[];

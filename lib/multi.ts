@@ -4,6 +4,14 @@ import type { CalendarRequest, CalendarResult, MultiLeg, Query } from "./types";
 
 export const MAX_STOPS = 4;
 
+// Start and end can have several airports, kept as one "FLL,MIA" text because that is how Google Flights takes them.
+export const codesOf = (place: string) => (place ? place.split(",") : []);
+/** "FLL/MIA", or "LHR/CDG +5" when there are many */
+export const placeText = (place: string) => {
+  const codes = codesOf(place);
+  return codes.length > 3 ? `${codes.slice(0, 2).join("/")} +${codes.length - 2}` : codes.join("/");
+};
+
 export interface DateSet { dates: string[]; prices: number[]; total: number }
 
 const sum = (ns: number[]) => ns.reduce((a, b) => a + b, 0);
@@ -22,23 +30,30 @@ export function fixedDates(q: Query): string[] | null {
   return w.every((x) => x.start === x.end) ? w.map((x) => x.start) : null;
 }
 
-/** One price check per flight, each covering every day that flight could leave */
+/** One price check per flight and pair of airports, each covering every day that flight could leave */
 export function planMulti(q: Query): CalendarRequest[] {
   if (fixedDates(q)) return [];
-  return windows(q).map(({ start, end }, i) => ({
-    from: q.path[i], to: q.path[i + 1], start,
+  return windows(q).flatMap(({ start, end }, i) => codesOf(q.path[i]).flatMap((from) => codesOf(q.path[i + 1]).map((to) => ({
+    from, to, start,
     // Always ask for at least two days, since a range of one may not be accepted.
     end: end > start ? end : addDays(start, 1),
-    days: null, oneWay: true, ...groupOnly(q),
-  }));
+    days: null, oneWay: true as const, ...groupOnly(q),
+  }))));
 }
 
 export const legsFor = (q: Query, dates: string[]): MultiLeg[] =>
   dates.map((date, i) => ({ from: q.path[i], to: q.path[i + 1], date }));
 
+/** The price checks for each flight, in the order planMulti asked for them */
+export function byFlight(q: Query, calendars: CalendarResult[]): CalendarResult[][] {
+  let at = 0;
+  return q.path.slice(1).map((to, i) => calendars.slice(at, at += codesOf(q.path[i]).length * codesOf(to).length));
+}
+
 /** Every set of dates that has a price for each flight, cheapest first */
 export function rankDates(q: Query, calendars: CalendarResult[]): DateSet[] {
-  const prices = calendars.map((c) => new Map(c.prices.map((p) => [p.out, p.price])));
+  // Dearest first, so the cheapest airports are what stays in the map for each day
+  const prices = byFlight(q, calendars).map((cs) => new Map(cs.flatMap((c) => c.prices).sort((a, b) => b.price - a.price).map((p) => [p.out, p.price])));
   const found: DateSet[] = [];
   const walk = (dates: string[], paid: number[]) => {
     const price = prices[dates.length - 1]?.get(dates.at(-1)!);

@@ -7,7 +7,7 @@ import { startCheckout } from "@/lib/checkout";
 import { fetchCalendar, fetchMulti } from "@/lib/client";
 import { multiLines, multiPlainText, multiWhatsappText, stayText } from "@/lib/export";
 import { CURRENCY, googleSearchUrl, money } from "@/lib/flights";
-import { legsFor, rankDates, windows } from "@/lib/multi";
+import { byFlight, codesOf, legsFor, placeText, rankDates, windows } from "@/lib/multi";
 import { refreshQuota } from "@/lib/quota";
 import { updateMulti, useMulti } from "@/lib/store";
 import { formatCheckedAt, formatDate } from "@/lib/time";
@@ -49,7 +49,7 @@ function Loaded({ trip }: { trip: MultiSet }) {
   const legs = dates ? legsFor(q, dates) : [];
   const step = chosen.length;
   const isLast = step === legs.length - 1;
-  const url = googleSearchUrl(legs.map((l) => ({ from: [l.from], to: [l.to], date: l.date })), "multi", who);
+  const url = googleSearchUrl(legs.map((l) => ({ from: codesOf(l.from), to: codesOf(l.to), date: l.date })), "multi", who);
   const checks = (dates ? [options] : calendars).map((x) => x?.checkedAt).filter((t) => !!t).sort();
 
   async function run(work: () => Promise<Partial<MultiSet>>) {
@@ -71,7 +71,7 @@ function Loaded({ trip }: { trip: MultiSet }) {
   return (
     <div className="mx-auto max-w-6xl pb-44 md:pt-4">
       <div className="px-4 pt-5 pb-3">
-        <h1 className="text-xl leading-snug font-extrabold">{q.path.join(" → ")}</h1>
+        <h1 className="text-xl leading-snug font-extrabold">{q.path.map(placeText).join(" → ")}</h1>
         <p>Multi-city, {q.path.length - 1} flights{dates && `, ${formatDate(dates[0])} to ${formatDate(dates.at(-1)!)}`}</p>
         {isGroup(who) && <p>{travellersLabel(who)}. Prices are for everyone together.</p>}
         <p className="text-sm text-soft">{checks[0] ? `Prices checked at ${formatCheckedAt(checks[0])}.` : ""}</p>
@@ -96,7 +96,7 @@ function Loaded({ trip }: { trip: MultiSet }) {
               ))}
             </ol>
           )}
-          <h2 className="px-4 pt-5 text-lg font-extrabold">Pick flight {step + 1} of {legs.length}: {legs[step].from} → {legs[step].to}</h2>
+          <h2 className="px-4 pt-5 text-lg font-extrabold">Pick flight {step + 1} of {legs.length}: {placeText(legs[step].from)} → {placeText(legs[step].to)}</h2>
           <p className="px-4 text-sm text-soft">{isLast ? "Prices are Google's total for the whole trip." : "Prices are Google's total for the whole trip, with the cheapest flights after this one."}</p>
           <Leg state={options} url={url} loading={busy} onRetry={() => load(dates, chosen)}>
             {(flights) => {
@@ -139,7 +139,7 @@ function DateStep({ trip, busy, run, onPick }: {
   const [count, setCount] = useState(5);
   const sets = useMemo(() => rankDates(q, calendars), [q, calendars]);
   const again = calendars.filter((c) => c.state === "failed" || c.state === "old");
-  const empty = calendars.flatMap((c, i) => (c.state !== "failed" && !c.prices.length ? [`flight ${i + 1} (${c.request.from} → ${c.request.to})`] : []));
+  const empty = byFlight(q, calendars).flatMap((cs, i) => (cs.every((c) => c.state !== "failed" && !c.prices.length) ? [`flight ${i + 1} (${placeText(q.path[i])} → ${placeText(q.path[i + 1])})`] : []));
 
   const retry = () => run(async () => {
     const fresh = await Promise.all(again.map((c) => fetchCalendar(c.request)));
@@ -150,7 +150,7 @@ function DateStep({ trip, busy, run, onPick }: {
     <>
       {again.length > 0 && (
         <div role="alert" className="mx-4 mb-3 rounded-md border-2 border-ink p-3">
-          <p>{again[0].message} {sets.length ? "Showing older saved prices." : "Some prices didn't load, so the dates can't be compared yet."}</p>
+          <p>{again[0].message} {sets.length ? "Some prices are missing or older." : "Some prices didn't load, so the dates can't be compared yet."}</p>
           <button type="button" className={LINK} disabled={busy} onClick={retry}>{busy ? "Trying…" : `Try again (${again.length} search${again.length === 1 ? "" : "es"})`}</button>
         </div>
       )}
@@ -166,7 +166,7 @@ function DateStep({ trip, busy, run, onPick }: {
                 <div className="flex items-start justify-between gap-3 lg:flex-1 lg:items-center">
                   <ul className="text-sm lg:flex lg:flex-wrap lg:gap-x-8">
                     {s.dates.map((d, i) => (
-                      <li key={i}><b>{formatDate(d)}</b> {q.path[i]} → {q.path[i + 1]} <span className="text-soft">{money(s.prices[i])}</span></li>
+                      <li key={i}><b>{formatDate(d)}</b> {placeText(q.path[i])} → {placeText(q.path[i + 1])} <span className="text-soft">{money(s.prices[i])}</span></li>
                     ))}
                   </ul>
                   <p className="flex-none text-right"><b className="block text-lg leading-tight">{money(s.total)}</b><span className="text-sm text-soft">{CURRENCY}</span>{eachPrice(s.total, travellersOf(q)) && <span className="block text-sm">{eachPrice(s.total, travellersOf(q))}</span>}</p>

@@ -53,7 +53,9 @@ export function calendarRequest(v: unknown): CalendarRequest | null {
 export function multiLegs(v: unknown): MultiLeg[] | null {
   if (!Array.isArray(v) || v.length < 2 || v.length > 5) return null;
   const legs = v.map((x) => ({ from: x?.from, to: x?.to, date: x?.date }));
-  const ok = legs.every((l, i) => isAirport(l.from) && isAirport(l.to) && l.from !== l.to && searchableDate(l.date) && (i === 0 || l.date >= legs[i - 1].date));
+  const codes = (place: unknown) => airportList(typeof place === "string" ? place.split(",") : null);
+  const apart = (l: { from: unknown; to: unknown }) => { const from = codes(l.from), to = codes(l.to); return !!from && !!to && !from.some((a) => to.includes(a)); };
+  const ok = legs.every((l, i) => apart(l) && searchableDate(l.date) && (i === 0 || l.date >= legs[i - 1].date));
   return ok ? legs as MultiLeg[] : null;
 }
 

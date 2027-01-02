@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { multiLines, multiWhatsappText, sheetRows } from "@/lib/export";
-import { fixedDates, legsFor, planMulti, rankDates, windows } from "@/lib/multi";
+import { fixedDates, legsFor, placeText, planMulti, rankDates, windows } from "@/lib/multi";
 import { SAMPLE_FLIGHTS as S, SAMPLE_QUERY } from "@/lib/sample";
 import { countMulti, findBooking, searchCalendar, searchMulti } from "@/lib/server/serpapi";
 import { calendarRequest, multiLegs } from "@/lib/server/validate";
@@ -48,6 +48,24 @@ describe("multi-city dates", () => {
       ["2027-02-17 2027-02-20 2027-02-22", 750],
     ]);
   });
+});
+
+describe("several airports to start and end", () => {
+  const many: Query = { ...q, path: ["YUL,YOW", "CDG", "YUL,YOW,YYZ"], stays: [{ min: 3, max: 3 }] };
+  it("checks every pair, and keeps the cheapest airports for each day", () => {
+    const plan = planMulti(many);
+    expect(plan.map((p) => `${p.from}>${p.to}`)).toEqual(["YUL>CDG", "YOW>CDG", "CDG>YUL", "CDG>YOW", "CDG>YYZ"]);
+    const sets = rankDates(many, [cal({ "2027-02-17": 300 }), cal({ "2027-02-17": 250 }), cal({ "2027-02-20": 400 }), cal({}), cal({ "2027-02-20": 190 })]);
+    expect(sets.map((s) => s.prices)).toEqual([[250, 190]]);
+  });
+  it("sends them to the server as one place", () => {
+    vi.useFakeTimers({ now: new Date("2026-12-31T12:00:00Z") });
+    const legs = legsFor({ ...many, departTo: many.departFrom }, ["2027-02-17", "2027-02-20"]);
+    expect(multiLegs(legs)).toEqual(legs);
+    for (const from of ["YUL,CDG", "YUL,", "YUL,nope", "YUL,YOW,YYZ,YVR,YYC,YEG,YHZ,YWG", ""]) expect(multiLegs([{ ...legs[0], from }, legs[1]])).toBeNull();
+    vi.useRealTimers();
+  });
+  it("has a short name", () => expect(["YUL", "YUL,YOW", "A,B,C,D"].map(placeText)).toEqual(["YUL", "YUL/YOW", "A/B +2"]));
 });
 
 describe("multi-city exports", () => {
